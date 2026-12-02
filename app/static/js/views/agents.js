@@ -1,8 +1,8 @@
 import { api } from "../api.js";
-import { has, t } from "../i18n.js";
+import { LANGUAGES, has, t } from "../i18n.js";
 import {
   confirmDialog, documentTypeLabel, emptyState, errorState, fieldLabel, formatDate, h, icon,
-  illustration, statusBadge, templateTitle, toast, withBusy,
+  illustration, statusBadge, styleName, templateTitle, toast, withBusy,
 } from "../ui.js";
 import { generatedResult } from "./generate.js";
 
@@ -199,11 +199,14 @@ function statusPanel(task, reload) {
       return approvalPanel(task, reload);
     case "completed":
       if (task.result?.generated_document_id) {
+        const args = lastGenerationArgs(task);
         return generatedResult({
           id: task.result.generated_document_id,
           format: task.result.format,
-          template_name: lastGenerationTemplate(task) || "document",
-        });
+          template_name: task.result.template_name || args.template_name || "document",
+          language: args.language || "pt",
+          style: args.style || "modern",
+        }, { preview: true });
       }
       return h("div", { class: "result-banner success" },
         illustration("approved", 44),
@@ -224,14 +227,16 @@ function statusPanel(task, reload) {
   }
 }
 
-function lastGenerationTemplate(task) {
+function lastGenerationArgs(task) {
   const step = [...task.steps].reverse().find((s) => s.tool === "generate_document");
-  return step?.arguments?.template_name;
+  return step?.arguments || {};
 }
 
 function approvalPanel(task, reload) {
-  const { template_name: templateName, data = {}, output_format: format = "pdf" } =
-    task.pending_action?.arguments || {};
+  const {
+    template_name: templateName, data = {}, output_format: format = "pdf",
+    language = "pt", style = "modern",
+  } = task.pending_action?.arguments || {};
   const comment = h("textarea", {
     id: "review-comment", rows: 2, maxLength: 2000, placeholder: t("common.optional"),
   });
@@ -272,7 +277,12 @@ function approvalPanel(task, reload) {
       h("div", {},
         h("h2", { style: "margin: 0" }, t("agents.approvalTitle")),
         h("p", { class: "small", style: "margin: 0" },
-          t("agents.approvalText", { template: templateTitle(templateName), format: String(format).toUpperCase() })),
+          t("agents.approvalText", {
+            template: templateTitle(templateName),
+            format: String(format).toUpperCase(),
+            language: LANGUAGES[language] || language,
+            style: styleName(style),
+          })),
       ),
     ),
     h("div", { class: "card", style: "margin-bottom: 1rem" }, h("table", {}, h("tbody", {}, rows))),

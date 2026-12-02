@@ -84,6 +84,7 @@ def list_templates(ctx: ToolContext) -> dict[str, Any]:
         "templates": [
             {
                 "name": t.name,
+                "category": t.category,
                 "description": t.description,
                 "fields": t.schema.model_json_schema(),
             }
@@ -98,12 +99,28 @@ def validate_template_data(ctx: ToolContext, template_name: str, data: dict) -> 
 
 
 def generate_document(
-    ctx: ToolContext, template_name: str, data: dict, output_format: str = "pdf"
+    ctx: ToolContext,
+    template_name: str,
+    data: dict,
+    output_format: str = "pdf",
+    language: str = "pt",
+    style: str = "modern",
 ) -> dict[str, Any]:
     generated = generation_service.generate_document(
-        ctx.db, ctx.user, template_name, data, output_format, agent_task_id=ctx.task.id
+        ctx.db,
+        ctx.user,
+        template_name,
+        data,
+        output_format,
+        agent_task_id=ctx.task.id,
+        language=language,
+        style=style,
     )
-    return {"generated_document_id": str(generated.id), "format": generated.format}
+    return {
+        "generated_document_id": str(generated.id),
+        "format": generated.format,
+        "template_name": generated.template_name,
+    }
 
 
 _DOCUMENT_ID_PARAMS = {
@@ -160,6 +177,12 @@ TOOLS: dict[str, Tool] = {
                 "properties": {
                     **_TEMPLATE_DATA_PARAMS["properties"],
                     "output_format": {"type": "string", "enum": ["docx", "pdf"]},
+                    "language": {
+                        "type": "string",
+                        "enum": ["pt", "en"],
+                        "description": "Language of the generated document",
+                    },
+                    "style": {"type": "string", "enum": ["classic", "modern", "minimal"]},
                 },
             },
             handler=generate_document,

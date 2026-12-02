@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { t } from "../i18n.js";
 import {
-  FieldError, confirmDialog, documentTypeLabel, emptyState, errorState, fieldLabel, formField,
+  FieldError, confirmDialog, listFilters, unique, documentTypeLabel, emptyState, errorState, fieldLabel, formField,
   formatDate, formatSize, h, icon, illustration, showFieldErrors, statusBadge, toast, withBusy,
 } from "../ui.js";
 
@@ -84,6 +84,32 @@ async function loadList(card) {
     return;
   }
 
+  const tableArea = h("div", {});
+  const filters = listFilters({
+    searchPlaceholder: t("filters.searchFiles"),
+    selects: [
+      { key: "status", all: t("filters.allStatuses"),
+        options: unique(documents.map((d) => d.status)).map((s) => [s, t(`status.${s}`)]) },
+      { key: "type", all: t("filters.allTypes"),
+        options: unique(documents.map((d) => d.document_type).filter(Boolean))
+          .map((type) => [type, documentTypeLabel(type)]) },
+    ],
+    onChange: (state) => {
+      const visible = documents.filter((doc) =>
+        doc.original_filename.toLowerCase().includes(state.query)
+        && (!state.status || doc.status === state.status)
+        && (!state.type || doc.document_type === state.type));
+      filters.setCount(visible.length, documents.length);
+      tableArea.replaceChildren(visible.length
+        ? documentsTable(visible, card)
+        : h("p", { class: "state" }, t("filters.noResults")));
+    },
+  });
+  card.replaceChildren(filters.element, tableArea);
+  filters.apply();
+}
+
+function documentsTable(documents, card) {
   const rows = documents.map((doc) => {
     const extracted = doc.status === "extracted";
     const extractButton = h("button", {
@@ -126,16 +152,14 @@ async function loadList(card) {
     );
   });
 
-  card.replaceChildren(
-    h("div", { class: "table-wrap" },
-      h("table", {},
-        h("thead", {}, h("tr", {},
-          h("th", {}, t("documents.colFile")), h("th", {}, t("documents.colType")),
-          h("th", {}, t("documents.colStatus")), h("th", {}, t("documents.colUploaded")),
-          h("th", { "aria-label": t("common.actions") }),
-        )),
-        h("tbody", {}, rows),
-      ),
+  return h("div", { class: "table-wrap" },
+    h("table", {},
+      h("thead", {}, h("tr", {},
+        h("th", {}, t("documents.colFile")), h("th", {}, t("documents.colType")),
+        h("th", {}, t("documents.colStatus")), h("th", {}, t("documents.colUploaded")),
+        h("th", { "aria-label": t("common.actions") }),
+      )),
+      h("tbody", {}, rows),
     ),
   );
 }

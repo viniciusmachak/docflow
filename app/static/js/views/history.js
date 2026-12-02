@@ -1,6 +1,9 @@
 import { api } from "../api.js";
-import { t } from "../i18n.js";
-import { emptyState, errorState, formatDate, h, icon, templateTitle, toast } from "../ui.js";
+import { LANGUAGES, t } from "../i18n.js";
+import {
+  emptyState, errorState, formatDate, h, icon, listFilters, styleName, templateTitle,
+  templateVisual, toast, unique,
+} from "../ui.js";
 
 export async function renderHistory(view) {
   const card = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
@@ -28,11 +31,40 @@ export async function renderHistory(view) {
     return;
   }
 
-  const rows = generated.map((item) => {
+  const tableArea = h("div", {});
+  const filters = listFilters({
+    searchPlaceholder: t("filters.search"),
+    selects: [
+      { key: "template", all: t("history.allTemplates"),
+        options: unique(generated.map((g) => g.template_name)).map((name) => [name, templateTitle(name)]) },
+      { key: "source", all: t("history.allSources"),
+        options: unique(generated.map((g) => g.source)).map((s) => [s, t(s === "agent" ? "history.agent" : "history.manual")]) },
+    ],
+    onChange: (state) => {
+      const visible = generated.filter((item) =>
+        templateTitle(item.template_name).toLowerCase().includes(state.query)
+        && (!state.template || item.template_name === state.template)
+        && (!state.source || item.source === state.source));
+      filters.setCount(visible.length, generated.length);
+      tableArea.replaceChildren(visible.length
+        ? historyTable(visible)
+        : h("p", { class: "state" }, t("filters.noResults")));
+    },
+  });
+  card.replaceChildren(filters.element, tableArea);
+  filters.apply();
+}
+
+function historyTable(items) {
+  const rows = items.map((item) => {
     const filename = `${item.template_name}.${item.format}`;
     const path = `/documents/generated/${item.id}/download`;
     return h("tr", {},
-      h("td", { class: "filename" }, templateTitle(item.template_name)),
+      h("td", {}, h("div", { class: "cell-with-icon" },
+        templateVisual(item.template_name, 28),
+        h("span", { class: "filename" }, templateTitle(item.template_name)))),
+      h("td", {}, item.language ? LANGUAGES[item.language] || item.language : t("common.none")),
+      h("td", {}, styleName(item.style)),
       h("td", {}, h("span", { class: "badge badge-neutral" }, item.format.toUpperCase())),
       h("td", {}, item.source === "agent"
         ? h("a", { href: `#/agentes/${item.agent_task_id}` }, t("history.agent"))
@@ -52,14 +84,15 @@ export async function renderHistory(view) {
     );
   });
 
-  card.replaceChildren(h("div", { class: "table-wrap" },
+  return h("div", { class: "table-wrap" },
     h("table", {},
       h("thead", {}, h("tr", {},
-        h("th", {}, t("history.colTemplate")), h("th", {}, t("history.colFormat")),
+        h("th", {}, t("history.colTemplate")), h("th", {}, t("history.colLanguage")),
+        h("th", {}, t("history.colStyle")), h("th", {}, t("history.colFormat")),
         h("th", {}, t("history.colSource")), h("th", {}, t("history.colGenerated")),
         h("th", { "aria-label": t("common.actions") }),
       )),
       h("tbody", {}, rows),
     ),
-  ));
+  );
 }

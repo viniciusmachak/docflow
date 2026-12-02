@@ -20,6 +20,7 @@ You can only act through the provided tools. Work step by step:
 3. Map extracted data to the template fields. Never invent values that are not in the documents
    or the request; if required information is missing, stop and explain what is missing.
 4. Call generate_document once the data is complete. It will be sent for human approval.
+   Set `language` to the language of the user's request ("pt" or "en") unless they ask otherwise.
 Use ISO 8601 dates (YYYY-MM-DD). Answer the user in the same language as their request."""
 
 

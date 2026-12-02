@@ -50,10 +50,10 @@ docker compose run --rm api pytest -q
 The web app is available in Portuguese and English and is served by FastAPI at `/app/`; `/` redirects there. It is plain HTML, CSS and JavaScript modules in `app/static/`, with no build step. Screens:
 
 - **Login / sign-up**
-- **Documentos:** upload files by drag and drop, run extraction, then review and correct the extracted data
-- **Gerar documento:** pick a template and fill the form. You can prefill it from a document that has already been extracted. Output is PDF or DOCX.
+- **Documentos:** upload files by drag and drop, run extraction, then review and correct the extracted data. Search by file name and filter by status and type.
+- **Gerar documento:** pick one of 7 templates, filtered by category or search. The form is split into sections. Items are edited as a table with line totals and subtotal. You can prefill the form from an extracted document, or fill it with sample data. Choose the document language (PT/EN), visual style (Clássico, Moderno, Minimalista) and format (PDF or DOCX). A generated PDF is previewed on the page.
 - **Agentes:** create a task, follow its steps, and approve or reject the document the agent proposes
-- **Histórico:** every generated document, with preview and download
+- **Histórico:** every generated document, with language, style, preview and download. Search and filter by template and source.
 
 Switch the language with the PT/EN buttons on the login card or in the sidebar. The choice is saved; on the first visit it follows the browser language. All texts live in `app/static/js/i18n.js`.
 
@@ -98,7 +98,7 @@ Every endpoint except `/health`, `/auth/register` and `/auth/login` needs `Autho
 | GET | `/documents/{id}/extraction` | Get the extracted JSON |
 | PUT | `/documents/{id}/extraction` | Save reviewed or corrected data (validated against the schema for the document type) |
 | GET | `/templates` | List templates and the JSON schema of their fields |
-| POST | `/documents/generate` | `{template_name, data, output_format: docx\|pdf}` |
+| POST | `/documents/generate` | `{template_name, data, output_format: docx\|pdf, language: pt\|en, style: classic\|modern\|minimal}` |
 | GET | `/documents/generated` | Generation history |
 | GET | `/documents/generated/{id}` | Metadata for a generated document |
 | GET | `/documents/generated/{id}/download` | Download a generated file (`?inline=true` to preview) |
@@ -118,10 +118,30 @@ The extractor recognises these document types: `invoice`, `receipt`, `contract`,
 
 ### Templates
 
-There are two templates in `templates/`: `employment_declaration` and `financial_report`. To rebuild them, run `python scripts/create_templates.py`. To add a template:
+| Template | Category | Notes |
+|---|---|---|
+| `employment_declaration` | HR | contract type, hours, salary |
+| `financial_report` | Finance | invoice summary with items and taxes |
+| `payment_receipt` | Finance | amount, payment method and date |
+| `service_contract` | Legal | scope, term, fees, termination, jurisdiction |
+| `quotation` | Sales | items; subtotal, discount and total are calculated |
+| `payment_reminder` | Finance | days overdue, late fee and total due are calculated |
+| `meeting_minutes` | Admin | participants, agenda, decisions, action items |
 
-1. Create a `.docx` file with Jinja placeholders (docxtpl syntax).
-2. Register it with a Pydantic schema in `app/services/generation/templates.py`.
+Each template exists in Portuguese and English: `templates/pt/` and `templates/en/`. Both are built by `python scripts/create_templates.py`. Templates use docxtpl (Jinja) syntax with language-aware filters from `app/services/generation/formatting.py`:
+
+- `money(currency)`: `R$ 1.234,56` in Portuguese, `R$ 1,234.56` in English;
+- `date`: `2 de dezembro de 2026` or `December 2, 2026`;
+- `number`;
+- `label('field')`: human labels for option values.
+
+Fonts, colors and table headers come from the chosen style, applied at render time in `renderer.py`, so templates only hold structure and wording. Only item lists should be tables (`Table Grid` style): their first row is styled as the header.
+
+To add a template:
+
+1. Add a builder in `scripts/create_templates.py`.
+2. Register it in `app/services/generation/templates.py` with a Pydantic schema and sample data. Use `_field(group=...)` so the form groups its fields into sections.
+3. Add its title, description and any new field labels to `app/static/js/i18n.js`.
 
 ### Agents
 

@@ -20,7 +20,11 @@ MEDIA_TYPES = {
 def list_templates(user: CurrentUser):
     return [
         TemplateResponse(
-            name=t.name, description=t.description, fields=t.schema.model_json_schema()
+            name=t.name,
+            category=t.category,
+            description=t.description,
+            fields=t.schema.model_json_schema(),
+            example=t.example,
         )
         for t in TEMPLATES.values()
     ]
@@ -33,7 +37,13 @@ def list_templates(user: CurrentUser):
 )
 def generate_document(body: GenerateRequest, user: CurrentUser, db: DbSession):
     return generation_service.generate_document(
-        db, user, body.template_name, body.data, body.output_format
+        db,
+        user,
+        body.template_name,
+        body.data,
+        body.output_format,
+        language=body.language,
+        style=body.style,
     )
 
 

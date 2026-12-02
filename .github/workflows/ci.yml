@@ -20,7 +20,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por libreoffice-writer-nogui
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-por libreoffice-writer-nogui fonts-liberation fonts-crosextra-carlito
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt

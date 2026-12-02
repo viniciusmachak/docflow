@@ -138,10 +138,10 @@ export const api = {
   saveExtraction: (id, data) => json(`/documents/${id}/extraction`, { method: "PUT", json: { data } }),
 
   listTemplates: () => json("/templates"),
-  generate: (templateName, data, outputFormat) =>
+  generate: (templateName, data, outputFormat, language = "pt", style = "modern") =>
     json("/documents/generate", {
       method: "POST",
-      json: { template_name: templateName, data, output_format: outputFormat },
+      json: { template_name: templateName, data, output_format: outputFormat, language, style },
     }),
   listGenerated: () => json("/documents/generated?limit=100"),
 
@@ -151,6 +151,12 @@ export const api = {
   getTask: (id) => json(`/agents/tasks/${id}`),
   reviewTask: (id, approved, comment) =>
     json(`/agents/tasks/${id}/approve`, { method: "POST", json: { approved, comment } }),
+
+  /** Fetch a protected file and return a temporary object URL (e.g. for an inline preview). */
+  async fileUrl(path) {
+    const response = await send(path);
+    return URL.createObjectURL(await response.blob());
+  },
 
   /** Fetch a protected file and open (preview) or save it in the browser. */
   async openFile(path, filename, { inline = false } = {}) {

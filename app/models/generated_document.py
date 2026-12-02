@@ -14,6 +14,8 @@ class GeneratedDocument(IdMixin, Base):
     template_name: Mapped[str] = mapped_column(String(100))
     input_data: Mapped[dict] = mapped_column(JSON)
     format: Mapped[str] = mapped_column(String(10))
+    language: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    style: Mapped[str | None] = mapped_column(String(20), nullable=True)
     storage_path: Mapped[str] = mapped_column(String(255))
     source: Mapped[str] = mapped_column(String(20), default="user")
     agent_task_id: Mapped[uuid.UUID | None] = mapped_column(

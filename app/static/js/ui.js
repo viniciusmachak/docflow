@@ -160,8 +160,25 @@ export function statusBadge(status) {
 export const documentTypeLabel = (type) =>
   type ? (has(`docTypes.${type}`) ? t(`docTypes.${type}`) : type) : t("common.none");
 
-const TEMPLATE_IMAGES = { employment_declaration: "contract", financial_report: "analysis" };
-export const templateImage = (name) => TEMPLATE_IMAGES[name];
+// Color illustrations are shown as-is; "icon:" entries are monochrome and use the accent color.
+const TEMPLATE_VISUALS = {
+  employment_declaration: "hr",
+  financial_report: "analysis",
+  payment_receipt: "invoice",
+  service_contract: "contractor",
+  quotation: "budget",
+  payment_reminder: "notification",
+  meeting_minutes: "meeting",
+};
+
+export function templateVisual(name, size = 56) {
+  const visual = TEMPLATE_VISUALS[name] || "icon:documents";
+  return visual.startsWith("icon:")
+    ? h("span", { class: "template-icon" }, icon(visual.slice(5), Math.round(size * 0.75)))
+    : illustration(visual, size);
+}
+
+export const styleName = (style) => (style && has(`styles.${style}.name`) ? t(`styles.${style}.name`) : t("common.none"));
 export const templateTitle = (name) =>
   has(`templates.${name}.title`) ? t(`templates.${name}.title`) : name;
 export const templateDescription = (name, fallback = "") =>
@@ -195,4 +212,33 @@ export async function withBusy(button, label, action) {
     button.disabled = false;
     button.textContent = original;
   }
+}
+
+// ---------- List filters (search + selects) ----------
+
+export const unique = (values) => [...new Set(values)];
+
+/**
+ * Search box plus optional selects. Calls onChange({query, ...selectValues}) on every change.
+ * @returns {{element: HTMLElement, apply: () => void, setCount: (shown: number, total: number) => void}}
+ */
+export function listFilters({ searchPlaceholder, selects = [], onChange }) {
+  const state = { query: "" };
+  const count = h("span", { class: "filter-count small muted" });
+  const search = h("input", {
+    type: "search", class: "search", placeholder: searchPlaceholder, "aria-label": searchPlaceholder,
+    onInput: () => { state.query = search.value.trim().toLowerCase(); onChange(state); },
+  });
+  const controls = selects.filter((s) => s.options.length > 1).map((select) => {
+    state[select.key] = "";
+    return h("select", {
+      "aria-label": select.all,
+      onChange: (event) => { state[select.key] = event.target.value; onChange(state); },
+    }, h("option", { value: "" }, select.all), select.options.map(([value, label]) => h("option", { value }, label)));
+  });
+  return {
+    element: h("div", { class: "filters" }, search, controls, count),
+    apply: () => onChange(state),
+    setCount: (shown, total) => { count.textContent = t("filters.count", { shown, total }); },
+  };
 }
