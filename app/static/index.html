@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocFlow AI</title>
+  <link rel="icon" href="images/documents.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Login / sign-up -->
+  <main id="login-view" class="login" hidden>
+    <div class="login-card">
+      <div class="brand">
+        <img class="illustration" style="--size: 120px" src="images/secure-login.png" alt="">
+        <h1>DocFlow AI</h1>
+        <p>Automação de documentos com aprovação humana</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-login" aria-selected="true">Entrar</button>
+        <button type="button" role="tab" id="tab-register" aria-selected="false">Criar conta</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div id="auth-error" class="form-error" role="alert" hidden></div>
+        <div class="field">
+          <label for="auth-email">E-mail</label>
+          <input id="auth-email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="auth-password">Senha</label>
+          <input id="auth-password" type="password" autocomplete="current-password" minlength="8" required>
+          <span id="password-hint" class="hint" hidden>Mínimo de 8 caracteres.</span>
+        </div>
+        <button id="auth-submit" class="btn btn-block" type="submit">Entrar</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Authenticated app -->
+  <div id="app-view" class="shell" hidden>
+    <aside class="sidebar">
+      <a class="logo" href="#/documentos">Doc<span>Flow</span> AI</a>
+      <nav class="nav" aria-label="Principal">
+        <a href="#/documentos" data-route="documentos"><span class="icon" style="--src: url(/app/images/documents.png)"></span>Documentos</a>
+        <a href="#/gerar" data-route="gerar"><span class="icon" style="--src: url(/app/images/add-file.png)"></span>Gerar documento</a>
+        <a href="#/agentes" data-route="agentes"><span class="icon" style="--src: url(/app/images/process.png)"></span>Agentes</a>
+        <a href="#/historico" data-route="historico"><span class="icon" style="--src: url(/app/images/archive.png)"></span>Histórico</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="user-email"></div>
+        <button id="logout" class="btn btn-secondary btn-sm" type="button">Sair</button>
+      </div>
+    </aside>
+    <main id="view" class="main" tabindex="-1"></main>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>

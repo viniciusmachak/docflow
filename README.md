@@ -14,7 +14,7 @@ DocFlow AI is an AI-powered document automation API. It can:
 
 ```bash
 cp .env.example .env          # set OPENAI_API_KEY and SECRET_KEY
-docker compose up --build     # API on http://localhost:8000, docs at /docs
+docker compose up --build     # web app on http://localhost:8000, API docs at /docs
 ```
 
 If port 5432 is already taken on your machine, run `DB_PORT=5433 docker compose up`.
@@ -44,6 +44,18 @@ ruff check .
 # or the full suite inside the image:
 docker compose run --rm api pytest -q
 ```
+
+## Web interface
+
+The web app is in Portuguese and is served by FastAPI at `/app/`; `/` redirects there. It is plain HTML, CSS and JavaScript modules in `app/static/`, with no build step. Screens:
+
+- **Login / sign-up**
+- **Documentos:** upload files by drag and drop, run extraction, then review and correct the extracted data
+- **Gerar documento:** pick a template and fill the form. You can prefill it from a document that has already been extracted. Output is PDF or DOCX.
+- **Agentes:** create a task, follow its steps, and approve or reject the document the agent proposes
+- **Histórico:** every generated document, with preview and download
+
+The login token is stored in `localStorage`. User data is always inserted into the page as text, never as HTML. Colors are defined as CSS variables at the top of `app/static/css/styles.css`. Images live in `app/static/images/`. Monochrome icons are recolored with the accent color through a CSS mask.
 
 ## Configuration
 

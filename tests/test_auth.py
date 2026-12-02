@@ -45,3 +45,15 @@ def test_registration_can_be_disabled(client, monkeypatch):
         "/auth/register", json={"email": "new@example.com", "password": "password123"}
     )
     assert response.status_code == 403
+
+
+def test_frontend_is_served(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/app/"
+
+    page = client.get("/app/")
+    assert page.status_code == 200
+    assert "DocFlow AI" in page.text
+    assert client.get("/app/js/app.js").status_code == 200
+    assert client.get("/app/images/background.jpg").status_code == 200

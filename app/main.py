@@ -1,10 +1,12 @@
 import logging
 import time
 import uuid
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api import agents, auth, documents, extraction, generation, health
 from app.core.config import get_settings
@@ -12,6 +14,8 @@ from app.core.errors import AppError
 from app.core.logging import configure_logging
 
 logger = logging.getLogger("app.request")
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app() -> FastAPI:
@@ -62,6 +66,14 @@ def create_app() -> FastAPI:
     app.include_router(documents.router)
     app.include_router(extraction.router)
     app.include_router(agents.router)
+
+    # Web interface (plain HTML/JS, no build step). The API stays at the root paths.
+    app.mount("/app", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return RedirectResponse("/app/")
+
     return app
 
 
