@@ -1,0 +1,68 @@
+import logging
+import time
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api import agents, auth, documents, extraction, generation, health
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.logging import configure_logging
+
+logger = logging.getLogger("app.request")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(title=settings.app_name, version="1.0.0")
+
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        started = time.monotonic()
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "request",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": int((time.monotonic() - started) * 1000),
+            },
+        )
+        return response
+
+    @app.exception_handler(AppError)
+    async def handle_app_error(request: Request, exc: AppError):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception):
+        logger.exception("Unhandled error", extra={"path": request.url.path})
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    # Registered before `documents` so /documents/generated is not parsed as /documents/{id}.
+    app.include_router(generation.router)
+    app.include_router(documents.router)
+    app.include_router(extraction.router)
+    app.include_router(agents.router)
+    return app
+
+
+app = create_app()
