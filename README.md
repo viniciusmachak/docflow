@@ -1,0 +1,144 @@
+# DocFlow AI
+
+DocFlow AI is an AI-powered document automation API. It can:
+
+- upload PDF, DOCX and image files;
+- extract text, using OCR for scanned files;
+- classify each document and extract structured JSON with an LLM;
+- generate DOCX or PDF documents from templates;
+- run AI agent workflows. Any action that produces a document waits for human approval first.
+
+**Stack:** Python 3.12 · FastAPI · Pydantic · PostgreSQL · SQLAlchemy · Alembic · OpenAI · PyMuPDF · Tesseract · docxtpl · LibreOffice · Pytest · Docker · GitHub Actions
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env          # set OPENAI_API_KEY and SECRET_KEY
+docker compose up --build     # API on http://localhost:8000, docs at /docs
+```
+
+If port 5432 is already taken on your machine, run `DB_PORT=5433 docker compose up`.
+
+Migrations run on startup. To create an admin user:
+
+```bash
+docker compose exec api python -m scripts.create_admin admin@example.com 'a-strong-password'
+```
+
+## Local development without Docker
+
+You need Python 3.12, PostgreSQL, `tesseract-ocr` (with the `por` and `eng` language packs) and LibreOffice (`soffice` on the PATH).
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+## Tests and lint
+
+```bash
+pytest -q          # SQLite + mocked OpenAI; OCR/PDF tests skip if binaries are missing
+ruff check .
+# or the full suite inside the image:
+docker compose run --rm api pytest -q
+```
+
+## Configuration
+
+All settings come from environment variables. See `.env.example` for the full list.
+
+| Variable | Description | Default |
+|---|---|---|
+| `DATABASE_URL` | SQLAlchemy URL | `postgresql+psycopg://docflow:docflow@localhost:5432/docflow` |
+| `SECRET_KEY` | JWT signing key (required in production) | `change-me` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime | `60` |
+| `ALLOW_REGISTRATION` | Allow public sign-up | `true` |
+| `OPENAI_API_KEY` | OpenAI key | — |
+| `OPENAI_MODEL` | Model for extraction and agents | `gpt-4o-mini` |
+| `OPENAI_TIMEOUT_SECONDS` / `OPENAI_MAX_RETRIES` | Timeout and retry settings for LLM calls | `60` / `2` |
+| `STORAGE_DIR` | Where uploaded and generated files are stored | `storage` |
+| `MAX_UPLOAD_MB` | Maximum upload size | `10` |
+| `AGENT_MAX_STEPS` | Maximum tool calls per agent run | `8` |
+| `CORS_ORIGINS` | JSON list of allowed origins | `[]` |
+
+## API
+
+Every endpoint except `/health`, `/auth/register` and `/auth/login` needs `Authorization: Bearer <token>`. Users can only see their own documents and tasks; admins can see everything. Interactive docs are at `/docs`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Checks the API and the database |
+| POST | `/auth/register` | Create a user `{email, password}` |
+| POST | `/auth/login` | OAuth2 form (`username`, `password`) → JWT |
+| GET | `/auth/me` | Current user |
+| POST | `/documents/upload` | Upload a file (multipart field `file`) |
+| GET | `/documents` | List documents (`limit`, `offset`) |
+| GET | `/documents/{id}` | Document metadata |
+| GET | `/documents/{id}/file` | Download the original file (`?inline=true` to preview) |
+| DELETE | `/documents/{id}` | Delete a document and its file |
+| POST | `/documents/{id}/extract` | Run OCR/text extraction, classification and structured extraction |
+| GET | `/documents/{id}/extraction` | Get the extracted JSON |
+| PUT | `/documents/{id}/extraction` | Save reviewed or corrected data (validated against the schema for the document type) |
+| GET | `/templates` | List templates and the JSON schema of their fields |
+| POST | `/documents/generate` | `{template_name, data, output_format: docx\|pdf}` |
+| GET | `/documents/generated` | Generation history |
+| GET | `/documents/generated/{id}` | Metadata for a generated document |
+| GET | `/documents/generated/{id}/download` | Download a generated file (`?inline=true` to preview) |
+| POST | `/agents/execute` | Start a workflow `{request, document_ids}` → 202 + task |
+| GET | `/agents/tasks` | List tasks |
+| GET | `/agents/tasks/{id}` | Task status, step history, pending action and result |
+| POST | `/agents/tasks/{id}/approve` | `{approved: bool, comment?}`. Approving runs the pending action |
+
+### Extraction
+
+The extractor recognises these document types: `invoice`, `receipt`, `contract`, `id_document` and `other`. The output schema for each type is defined in `app/schemas/extraction.py`. Example output for an invoice:
+
+```json
+{"supplier": "Example Company", "tax_id": "12345678000199", "invoice_number": "1024",
+ "issue_date": "2026-12-01", "total_amount": 1500.0, "currency": "BRL", "items": []}
+```
+
+### Templates
+
+There are two templates in `templates/`: `employment_declaration` and `financial_report`. To rebuild them, run `python scripts/create_templates.py`. To add a template:
+
+1. Create a `.docx` file with Jinja placeholders (docxtpl syntax).
+2. Register it with a Pydantic schema in `app/services/generation/templates.py`.
+
+### Agents
+
+An agent can only call the tools in `app/services/agents/tools.py`:
+
+- `get_document_info`
+- `extract_document`
+- `list_templates`
+- `validate_template_data`
+- `generate_document`
+
+It can only reach the documents attached to its task. Agents have no tools for deleting files or sending anything outside the system.
+
+`generate_document` requires approval. When the agent calls it, the data is validated, the task moves to `awaiting_approval`, and the document is only generated after `POST /agents/tasks/{id}/approve`. Each tool call is stored in the task's `steps`. If the AI service fails, the run is retried once; if it fails again, the task is marked `failed`.
+
+Every LLM call is logged in the `ai_usage` table, which records:
+
+- the operation and model;
+- tokens used;
+- latency;
+- whether the call succeeded.
+
+Use this table to track AI costs and failures.
+
+## Production
+
+```bash
+cp .env.example .env    # ENVIRONMENT=production, strong SECRET_KEY and POSTGRES_PASSWORD, OPENAI_API_KEY
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+- **Server:** the API image runs migrations on start, then uvicorn as a non-root user. Files are kept in the `storage` volume, which is not publicly served.
+- **Backups:** the `backup` service writes a daily `pg_dump` to `./backups` and keeps the last 7 days (`BACKUP_RETENTION_DAYS`).
+- **Logs:** written to stdout as JSON, with a request id on each line (`X-Request-ID`).
+- **HTTPS:** put a reverse proxy in front of the API to handle TLS (for example Caddy, Nginx or your platform's load balancer).
+- **CI** (`.github/workflows/ci.yml`): every push and pull request runs lint and tests and builds the image. Pushes to `main` also publish the image to `ghcr.io/<owner>/<repo>`. On the server, set `API_IMAGE` to that image to deploy it.
