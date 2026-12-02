@@ -1,0 +1,47 @@
+from app.core.config import get_settings
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
+def test_register_login_and_me(client, auth_headers):
+    response = client.get("/auth/me", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["email"] == "user@example.com"
+    assert response.json()["role"] == "user"
+
+
+def test_register_duplicate_email(client, auth_headers):
+    response = client.post(
+        "/auth/register", json={"email": "user@example.com", "password": "password123"}
+    )
+    assert response.status_code == 409
+
+
+def test_register_rejects_short_password(client):
+    response = client.post("/auth/register", json={"email": "a@example.com", "password": "short"})
+    assert response.status_code == 422
+
+
+def test_login_wrong_password(client, auth_headers):
+    response = client.post(
+        "/auth/login", data={"username": "user@example.com", "password": "wrong-password"}
+    )
+    assert response.status_code == 401
+
+
+def test_protected_endpoints_require_token(client):
+    for path in ("/documents", "/templates", "/agents/tasks", "/auth/me"):
+        assert client.get(path).status_code == 401
+    assert client.get("/documents", headers={"Authorization": "Bearer bad"}).status_code == 401
+
+
+def test_registration_can_be_disabled(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "allow_registration", False)
+    response = client.post(
+        "/auth/register", json={"email": "new@example.com", "password": "password123"}
+    )
+    assert response.status_code == 403
