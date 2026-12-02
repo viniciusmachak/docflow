@@ -34,16 +34,18 @@ def extract_text(content: bytes, extension: str) -> ExtractedText:
         try:
             image = Image.open(io.BytesIO(content))
         except (UnidentifiedImageError, OSError) as exc:
-            raise InvalidInputError("Invalid or corrupted image file") from exc
+            raise InvalidInputError("Invalid or corrupted image file", code="invalid_file") from exc
         return ExtractedText(text=_ocr_image(image), used_ocr=True)
-    raise InvalidInputError(f"Cannot extract text from '.{extension}' files")
+    raise InvalidInputError(
+        f"Cannot extract text from '.{extension}' files", code="unsupported_file_type"
+    )
 
 
 def _from_pdf(content: bytes) -> ExtractedText:
     try:
         pdf = fitz.open(stream=content, filetype="pdf")
     except Exception as exc:
-        raise InvalidInputError("Invalid or corrupted PDF file") from exc
+        raise InvalidInputError("Invalid or corrupted PDF file", code="invalid_file") from exc
 
     pages: list[str] = []
     used_ocr = False
@@ -63,7 +65,7 @@ def _from_docx(content: bytes) -> str:
     try:
         document = docx.Document(io.BytesIO(content))
     except Exception as exc:
-        raise InvalidInputError("Invalid or corrupted DOCX file") from exc
+        raise InvalidInputError("Invalid or corrupted DOCX file", code="invalid_file") from exc
 
     lines = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
     for table in document.tables:
@@ -76,7 +78,9 @@ def _ocr_image(image: Image.Image) -> str:
     try:
         return pytesseract.image_to_string(image, lang=OCR_LANGUAGES).strip()
     except pytesseract.TesseractNotFoundError as exc:
-        raise ExternalServiceError("OCR engine (Tesseract) is not installed") from exc
+        raise ExternalServiceError(
+            "OCR engine (Tesseract) is not installed", code="ocr_unavailable"
+        ) from exc
     except pytesseract.TesseractError as exc:
         logger.exception("OCR failed")
-        raise ExternalServiceError("OCR processing failed") from exc
+        raise ExternalServiceError("OCR processing failed", code="ocr_failed") from exc

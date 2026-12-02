@@ -52,7 +52,10 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError):
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+        content: dict = {"detail": exc.message, "code": exc.code}
+        if exc.errors:
+            content["errors"] = exc.errors
+        return JSONResponse(status_code=exc.status_code, content=content)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception):

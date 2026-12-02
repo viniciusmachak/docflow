@@ -1,4 +1,5 @@
 // DOM helpers. User data is always inserted as text, never as HTML.
+import { has, locale, t } from "./i18n.js";
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -42,110 +43,145 @@ export function emptyState(visual, title, text, ...actions) {
   return h("div", { class: "state" }, visual, h("h3", {}, title), text && h("p", {}, text), ...actions);
 }
 
-export function toast(message, type = "info") {
-  const el = h("div", { class: `toast ${type}`, role: type === "error" ? "alert" : "status" }, message);
-  document.getElementById("toasts").append(el);
-  setTimeout(() => el.remove(), type === "error" ? 7000 : 4000);
+export function errorState(error) {
+  return emptyState(icon("server-down", 64), t("common.somethingWrong"), error.message);
 }
 
-const STATUS = {
-  uploaded: ["Enviado", "neutral"],
-  extracted: ["Extraído", "success"],
-  failed: ["Falhou", "danger"],
-  pending: ["Na fila", "neutral"],
-  running: ["Executando", "info"],
-  awaiting_approval: ["Aguardando aprovação", "warning"],
-  completed: ["Concluído", "success"],
-  rejected: ["Rejeitado", "danger"],
-};
+export function toast(message, type = "info") {
+  const el = h("div", { class: `toast ${type}`, role: type === "error" ? "alert" : "status" },
+    h("span", {}, message),
+    h("button", {
+      class: "toast-close", type: "button", "aria-label": t("common.close"),
+      onClick: () => el.remove(),
+    }, "×"),
+  );
+  document.getElementById("toasts").append(el);
+  setTimeout(() => el.remove(), type === "error" ? 8000 : 4000);
+}
+
+// ---------- Confirmation dialog (replaces window.confirm) ----------
+
+/**
+ * Accessible modal built on <dialog>. Resolves true when confirmed.
+ * @param {{title: string, message: string, confirmLabel?: string, danger?: boolean}} options
+ */
+export function confirmDialog({ title, message, confirmLabel, danger = false }) {
+  return new Promise((resolve) => {
+    const confirmButton = h("button", { class: danger ? "btn btn-danger-solid" : "btn", type: "button" },
+      confirmLabel || t("common.confirm"));
+    const cancelButton = h("button", { class: "btn btn-secondary", type: "button" }, t("common.cancel"));
+    const dialog = h("dialog", { class: "dialog", "aria-labelledby": "dialog-title" },
+      h("div", { class: "dialog-body" },
+        danger && h("span", { class: "dialog-icon" }, "!"),
+        h("div", {},
+          h("h2", { id: "dialog-title" }, title),
+          h("p", {}, message),
+        ),
+      ),
+      h("div", { class: "dialog-actions" }, cancelButton, confirmButton),
+    );
+
+    const close = (result) => {
+      dialog.close();
+      dialog.remove();
+      resolve(result);
+    };
+    confirmButton.addEventListener("click", () => close(true));
+    cancelButton.addEventListener("click", () => close(false));
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(false); });
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) close(false); });
+
+    document.body.append(dialog);
+    dialog.showModal();
+    cancelButton.focus(); // safest default for destructive actions
+  });
+}
+
+// ---------- Form fields with inline error messages ----------
+
+/**
+ * Wrap an input with its label and an error slot.
+ * @returns {{element: HTMLElement, setError: (message?: string) => void}}
+ */
+export function formField(input, label, { required = false, wide = false, hint = "" } = {}) {
+  const errorId = `${input.id}-error`;
+  const error = h("div", { class: "field-error", id: errorId, hidden: true });
+  const element = h("div", { class: wide ? "field wide" : "field" },
+    h("label", { for: input.id, class: required ? "required" : "" }, label,
+      hint && h("span", { class: "hint" }, ` ${hint}`)),
+    input,
+    error,
+  );
+  return {
+    element,
+    setError(message) {
+      error.textContent = message || "";
+      error.hidden = !message;
+      input.classList.toggle("invalid", Boolean(message));
+      if (message) input.setAttribute("aria-describedby", errorId);
+      else input.removeAttribute("aria-describedby");
+    },
+  };
+}
+
+/** Show per-field messages; returns true when at least one field was marked. */
+export function showFieldErrors(fields, messages) {
+  let marked = false;
+  for (const field of fields) {
+    const message = messages[field.key];
+    field.setError(message);
+    if (message && !marked) {
+      field.element.querySelector("input, textarea, select")?.focus();
+      marked = true;
+    }
+  }
+  return marked;
+}
+
+/** Error raised by client-side form checks, tied to one field. */
+export class FieldError extends Error {
+  constructor(key, message) {
+    super(message);
+    this.key = key;
+  }
+}
+
+// ---------- Labels ----------
 
 export function statusBadge(status) {
-  const [label, tone] = STATUS[status] || [status, "neutral"];
-  return h("span", { class: `badge badge-${tone}` }, label);
+  const tones = {
+    uploaded: "neutral", extracted: "success", failed: "danger", pending: "neutral",
+    running: "info", awaiting_approval: "warning", completed: "success", rejected: "danger",
+  };
+  const label = has(`status.${status}`) ? t(`status.${status}`) : status;
+  return h("span", { class: `badge badge-${tones[status] || "neutral"}` }, label);
 }
 
-const DOCUMENT_TYPES = {
-  invoice: "Nota fiscal",
-  receipt: "Recibo",
-  contract: "Contrato",
-  id_document: "Documento de identidade",
-  other: "Outro",
-};
+export const documentTypeLabel = (type) =>
+  type ? (has(`docTypes.${type}`) ? t(`docTypes.${type}`) : type) : t("common.none");
 
-export const documentTypeLabel = (type) => (type ? DOCUMENT_TYPES[type] || type : "—");
+const TEMPLATE_IMAGES = { employment_declaration: "contract", financial_report: "analysis" };
+export const templateImage = (name) => TEMPLATE_IMAGES[name];
+export const templateTitle = (name) =>
+  has(`templates.${name}.title`) ? t(`templates.${name}.title`) : name;
+export const templateDescription = (name, fallback = "") =>
+  has(`templates.${name}.description`) ? t(`templates.${name}.description`) : fallback;
 
-export const TEMPLATE_INFO = {
-  employment_declaration: {
-    title: "Declaração de vínculo empregatício",
-    description: "Confirma o cargo e os dados de contratação de um funcionário.",
-    image: "contract",
-  },
-  financial_report: {
-    title: "Relatório financeiro",
-    description: "Resumo de uma nota fiscal: fornecedor, valores, itens e vencimentos.",
-    image: "analysis",
-  },
-};
-
-export const templateTitle = (name) => TEMPLATE_INFO[name]?.title || name;
-
-const FIELD_LABELS = {
-  employee_name: "Nome do funcionário",
-  employee_document: "Documento do funcionário (CPF)",
-  position: "Cargo",
-  start_date: "Data de admissão",
-  salary: "Salário",
-  company_name: "Empresa",
-  company_tax_id: "CNPJ da empresa",
-  company_address: "Endereço da empresa",
-  city: "Cidade",
-  issue_date: "Data de emissão",
-  due_date: "Vencimento",
-  supplier: "Fornecedor",
-  customer: "Cliente",
-  tax_id: "CNPJ / CPF",
-  invoice_number: "Número da nota",
-  currency: "Moeda",
-  total_amount: "Valor total",
-  items: "Itens",
-  notes: "Observações",
-  prepared_on: "Data do relatório",
-  merchant: "Estabelecimento",
-  date: "Data",
-  payment_method: "Forma de pagamento",
-  title: "Título",
-  parties: "Partes",
-  end_date: "Data de término",
-  value: "Valor",
-  summary: "Resumo",
-  full_name: "Nome completo",
-  document_number: "Número do documento",
-  birth_date: "Data de nascimento",
-  issuer: "Órgão emissor",
-  entries: "Campos",
-  description: "Descrição",
-  quantity: "Quantidade",
-  unit_price: "Preço unitário",
-  total: "Total",
-  key: "Campo",
-};
-
-export const fieldLabel = (key) => FIELD_LABELS[key] || humanize(key);
+/** Translated field label; unknown fields fall back to a readable version of the key. */
+export function fieldLabel(key) {
+  if (has(`fields.${key}`)) return t(`fields.${key}`);
+  const text = key.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 export function formatDate(iso) {
-  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  return new Date(iso).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
 }
 
 export function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** Turn snake_case field names into readable labels. */
-export function humanize(key) {
-  const text = key.replace(/_/g, " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Disable a button and show a working label while an async action runs. */
@@ -159,8 +195,4 @@ export async function withBusy(button, label, action) {
     button.disabled = false;
     button.textContent = original;
   }
-}
-
-export function confirmAction(message) {
-  return window.confirm(message);
 }

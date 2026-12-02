@@ -28,7 +28,9 @@ class ToolContext:
     def document_id(self, raw: str) -> uuid.UUID:
         """Agents may only touch documents explicitly attached to their task."""
         if raw not in self.task.document_ids:
-            raise InvalidInputError(f"Document {raw} is not attached to this task")
+            raise InvalidInputError(
+                f"Document {raw} is not attached to this task", code="document_not_attached"
+            )
         return uuid.UUID(raw)
 
 

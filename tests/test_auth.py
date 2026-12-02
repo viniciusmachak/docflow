@@ -31,6 +31,7 @@ def test_login_wrong_password(client, auth_headers):
         "/auth/login", data={"username": "user@example.com", "password": "wrong-password"}
     )
     assert response.status_code == 401
+    assert response.json()["code"] == "invalid_credentials"
 
 
 def test_protected_endpoints_require_token(client):

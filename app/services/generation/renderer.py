@@ -47,12 +47,14 @@ def convert_to_pdf(docx_content: bytes) -> bytes:
                 timeout=settings.pdf_conversion_timeout_seconds,
             )
         except FileNotFoundError as exc:
-            raise ExternalServiceError("LibreOffice is not installed") from exc
+            raise ExternalServiceError(
+                "LibreOffice is not installed", code="pdf_unavailable"
+            ) from exc
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             logger.error("PDF conversion failed", extra={"error": str(exc)})
-            raise ExternalServiceError("PDF conversion failed") from exc
+            raise ExternalServiceError("PDF conversion failed", code="pdf_failed") from exc
 
         output = Path(workdir) / "document.pdf"
         if not output.exists():
-            raise ExternalServiceError("PDF conversion produced no output")
+            raise ExternalServiceError("PDF conversion produced no output", code="pdf_failed")
         return output.read_bytes()

@@ -35,13 +35,20 @@ def validate_upload(filename: str, content: bytes) -> str:
     extension = PurePath(filename).suffix.lower().lstrip(".")
     if extension not in ALLOWED_TYPES:
         allowed = ", ".join(sorted(ALLOWED_TYPES))
-        raise InvalidInputError(f"Unsupported file type '.{extension}'. Allowed: {allowed}")
+        raise InvalidInputError(
+            f"Unsupported file type '.{extension}'. Allowed: {allowed}",
+            code="unsupported_file_type",
+        )
     if not content:
-        raise InvalidInputError("File is empty")
+        raise InvalidInputError("File is empty", code="file_empty")
     if len(content) > get_settings().max_upload_bytes:
-        raise InvalidInputError(f"File exceeds the {get_settings().max_upload_mb} MB limit")
+        raise InvalidInputError(
+            f"File exceeds the {get_settings().max_upload_mb} MB limit", code="file_too_large"
+        )
     if not content.startswith(_MAGIC_BYTES[extension]):
-        raise InvalidInputError("File content does not match its extension")
+        raise InvalidInputError(
+            "File content does not match its extension", code="file_content_mismatch"
+        )
     return extension
 
 
@@ -65,7 +72,7 @@ def create_document(db: Session, user: User, filename: str, content: bytes) -> D
 def get_document(db: Session, user: User, document_id: uuid.UUID) -> Document:
     document = get_owned(db, Document, document_id, user)
     if document is None:
-        raise NotFoundError("Document not found")
+        raise NotFoundError("Document not found", code="document_not_found")
     return document
 
 

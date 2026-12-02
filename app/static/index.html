@@ -12,29 +12,34 @@
   <!-- Login / sign-up -->
   <main id="login-view" class="login" hidden>
     <div class="login-card">
+      <div class="lang-switch lang-switch-light" role="group" data-i18n-aria="nav.language">
+        <button type="button" data-lang="pt">PT</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+
       <div class="brand">
         <img class="illustration" style="--size: 120px" src="images/secure-login.png" alt="">
         <h1>DocFlow AI</h1>
-        <p>Automação de documentos com aprovação humana</p>
+        <p data-i18n="app.tagline"></p>
       </div>
 
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tab-login" aria-selected="true">Entrar</button>
-        <button type="button" role="tab" id="tab-register" aria-selected="false">Criar conta</button>
+        <button type="button" role="tab" id="tab-login" aria-selected="true" data-i18n="auth.login"></button>
+        <button type="button" role="tab" id="tab-register" aria-selected="false" data-i18n="auth.register"></button>
       </div>
 
       <form id="auth-form" novalidate>
         <div id="auth-error" class="form-error" role="alert" hidden></div>
         <div class="field">
-          <label for="auth-email">E-mail</label>
+          <label for="auth-email" data-i18n="auth.email"></label>
           <input id="auth-email" type="email" autocomplete="email" required>
         </div>
         <div class="field">
-          <label for="auth-password">Senha</label>
+          <label for="auth-password" data-i18n="auth.password"></label>
           <input id="auth-password" type="password" autocomplete="current-password" minlength="8" required>
-          <span id="password-hint" class="hint" hidden>Mínimo de 8 caracteres.</span>
+          <span id="password-hint" class="hint" data-i18n="auth.passwordHint" hidden></span>
         </div>
-        <button id="auth-submit" class="btn btn-block" type="submit">Entrar</button>
+        <button id="auth-submit" class="btn btn-block" type="submit"></button>
       </form>
     </div>
   </main>
@@ -42,16 +47,20 @@
   <!-- Authenticated app -->
   <div id="app-view" class="shell" hidden>
     <aside class="sidebar">
-      <a class="logo" href="#/documentos">Doc<span>Flow</span> AI</a>
-      <nav class="nav" aria-label="Principal">
-        <a href="#/documentos" data-route="documentos"><span class="icon" style="--src: url(/app/images/documents.png)"></span>Documentos</a>
-        <a href="#/gerar" data-route="gerar"><span class="icon" style="--src: url(/app/images/add-file.png)"></span>Gerar documento</a>
-        <a href="#/agentes" data-route="agentes"><span class="icon" style="--src: url(/app/images/process.png)"></span>Agentes</a>
-        <a href="#/historico" data-route="historico"><span class="icon" style="--src: url(/app/images/archive.png)"></span>Histórico</a>
+      <a class="logo" href="#/documentos">DocFlow <span>AI</span></a>
+      <nav class="nav" data-i18n-aria="nav.label">
+        <a href="#/documentos" data-route="documentos"><span class="icon" style="--src: url(/app/images/documents.png)"></span><span data-i18n="nav.documents"></span></a>
+        <a href="#/gerar" data-route="gerar"><span class="icon" style="--src: url(/app/images/add-file.png)"></span><span data-i18n="nav.generate"></span></a>
+        <a href="#/agentes" data-route="agentes"><span class="icon" style="--src: url(/app/images/process.png)"></span><span data-i18n="nav.agents"></span></a>
+        <a href="#/historico" data-route="historico"><span class="icon" style="--src: url(/app/images/archive.png)"></span><span data-i18n="nav.history"></span></a>
       </nav>
       <div class="sidebar-footer">
-        <div id="user-email"></div>
-        <button id="logout" class="btn btn-secondary btn-sm" type="button">Sair</button>
+        <div class="lang-switch" role="group" data-i18n-aria="nav.language">
+          <button type="button" data-lang="pt">PT</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+        <div id="user-email" class="user-email"></div>
+        <button id="logout" class="btn btn-sidebar btn-sm" type="button" data-i18n="auth.logout"></button>
       </div>
     </aside>
     <main id="view" class="main" tabindex="-1"></main>

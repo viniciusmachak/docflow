@@ -24,7 +24,7 @@ T = TypeVar("T", bound=BaseModel)
 def get_client() -> OpenAI:
     settings = get_settings()
     if not settings.openai_api_key:
-        raise ExternalServiceError("OPENAI_API_KEY is not configured")
+        raise ExternalServiceError("OPENAI_API_KEY is not configured", code="ai_not_configured")
     return OpenAI(
         api_key=settings.openai_api_key,
         timeout=settings.openai_timeout_seconds,
@@ -50,7 +50,7 @@ def parse_structured(
     )
     message = response.choices[0].message
     if message.refusal or message.parsed is None:
-        raise ExternalServiceError(f"The model could not complete '{operation}'")
+        raise ExternalServiceError(f"The model could not complete '{operation}'", code="ai_refused")
     return message.parsed
 
 
@@ -87,7 +87,9 @@ def _call(db: Session, user_id: uuid.UUID | None, operation: str, request: Any) 
         usage.success = False
         usage.error = str(exc)[:1000]
         logger.error("LLM call failed", extra={"operation": operation, "error": usage.error})
-        raise ExternalServiceError("The AI service is unavailable, try again later") from exc
+        raise ExternalServiceError(
+            "The AI service is unavailable, try again later", code="ai_unavailable"
+        ) from exc
     finally:
         usage.latency_ms = int((time.monotonic() - started) * 1000)
         db.add(usage)

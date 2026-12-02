@@ -47,13 +47,17 @@ docker compose run --rm api pytest -q
 
 ## Web interface
 
-The web app is in Portuguese and is served by FastAPI at `/app/`; `/` redirects there. It is plain HTML, CSS and JavaScript modules in `app/static/`, with no build step. Screens:
+The web app is available in Portuguese and English and is served by FastAPI at `/app/`; `/` redirects there. It is plain HTML, CSS and JavaScript modules in `app/static/`, with no build step. Screens:
 
 - **Login / sign-up**
 - **Documentos:** upload files by drag and drop, run extraction, then review and correct the extracted data
 - **Gerar documento:** pick a template and fill the form. You can prefill it from a document that has already been extracted. Output is PDF or DOCX.
 - **Agentes:** create a task, follow its steps, and approve or reject the document the agent proposes
 - **Histórico:** every generated document, with preview and download
+
+Switch the language with the PT/EN buttons on the login card or in the sidebar. The choice is saved; on the first visit it follows the browser language. All texts live in `app/static/js/i18n.js`.
+
+Error responses include a stable `code` (for example `file_too_large` or `validation_error`) and, for invalid forms, a list of `errors` with the field and error type. The web app turns these into friendly messages in the chosen language and highlights the affected fields. Destructive actions ask for confirmation in a custom dialog.
 
 The login token is stored in `localStorage`. User data is always inserted into the page as text, never as HTML. Colors are defined as CSS variables at the top of `app/static/css/styles.css`. Images live in `app/static/images/`. Monochrome icons are recolored with the accent color through a CSS mask.
 

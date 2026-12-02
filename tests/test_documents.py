@@ -18,12 +18,14 @@ def test_upload_rejects_unsupported_extension(client, auth_headers):
     response = upload(client, auth_headers, "script.exe", b"MZ...")
     assert response.status_code == 422
     assert "Unsupported file type" in response.json()["detail"]
+    assert response.json()["code"] == "unsupported_file_type"
 
 
 def test_upload_rejects_content_mismatch(client, auth_headers):
     response = upload(client, auth_headers, "fake.pdf", b"not really a pdf")
     assert response.status_code == 422
     assert "does not match" in response.json()["detail"]
+    assert response.json()["code"] == "file_content_mismatch"
 
 
 def test_upload_rejects_empty_file(client, auth_headers):
@@ -35,6 +37,7 @@ def test_upload_rejects_oversized_file(client, auth_headers, monkeypatch):
     response = upload(client, auth_headers, "doc.pdf", make_pdf("hello"))
     assert response.status_code == 422
     assert "limit" in response.json()["detail"]
+    assert response.json()["code"] == "file_too_large"
 
 
 def test_list_get_download_delete(client, auth_headers, uploaded_invoice):

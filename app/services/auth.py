@@ -17,14 +17,14 @@ class RegistrationDisabledError(AppError):
 
 def register(db: Session, email: str, password: str) -> User:
     if not get_settings().allow_registration:
-        raise RegistrationDisabledError("Registration is disabled")
+        raise RegistrationDisabledError("Registration is disabled", code="registration_disabled")
     if user_repo.get_by_email(db, email):
-        raise ConflictError("Email is already registered")
+        raise ConflictError("Email is already registered", code="email_taken")
     return user_repo.create(db, email, hash_password(password))
 
 
 def login(db: Session, email: str, password: str) -> str:
     user = user_repo.get_by_email(db, email)
     if user is None or not user.is_active or not verify_password(password, user.password_hash):
-        raise AuthenticationError("Incorrect email or password")
+        raise AuthenticationError("Incorrect email or password", code="invalid_credentials")
     return create_access_token(str(user.id))

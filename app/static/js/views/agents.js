@@ -1,37 +1,32 @@
 import { api } from "../api.js";
+import { has, t } from "../i18n.js";
 import {
-  documentTypeLabel, emptyState, fieldLabel, formatDate, h, icon, illustration, statusBadge,
-  templateTitle, toast, withBusy,
+  confirmDialog, documentTypeLabel, emptyState, errorState, fieldLabel, formatDate, h, icon,
+  illustration, statusBadge, templateTitle, toast, withBusy,
 } from "../ui.js";
-import { errorState } from "./documents.js";
 import { generatedResult } from "./generate.js";
 
 const ACTIVE = new Set(["pending", "running"]);
 const POLL_MS = 2000;
 
-const TOOL_LABELS = {
-  get_document_info: "Consultou o documento",
-  extract_document: "Extraiu os dados do documento",
-  list_templates: "Consultou os modelos disponíveis",
-  validate_template_data: "Validou os dados do modelo",
-  generate_document: "Solicitou a geração do documento",
-};
+const errorText = (code, fallback) =>
+  code && has(`errors.${code}`) ? t(`errors.${code}`) : fallback || t("errors.generic");
 
 // ---------- List + new task ----------
 
 export async function renderAgents(view) {
-  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, "Carregando…"));
+  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
   const newTaskCard = h("div", { class: "card" });
 
   view.append(
     h("div", { class: "page-header" },
       h("div", {},
-        h("h1", {}, "Agentes"),
-        h("p", {}, "Descreva o que precisa. O agente lê os documentos, prepara o resultado e pede sua aprovação antes de gerar qualquer arquivo."),
+        h("h1", {}, t("agents.title")),
+        h("p", {}, t("agents.subtitle")),
       ),
     ),
     newTaskCard,
-    h("h2", {}, "Tarefas"),
+    h("h2", {}, t("agents.tasks")),
     listCard,
   );
 
@@ -53,30 +48,36 @@ export async function renderAgents(view) {
 
 function newTaskForm(documents) {
   const request = h("textarea", {
-    id: "agent-request", rows: 3, maxLength: 4000,
-    placeholder: "Ex.: Gere um relatório financeiro desta nota fiscal para a empresa Acme.",
+    id: "agent-request", rows: 3, maxLength: 4000, placeholder: t("agents.requestPlaceholder"),
   });
+  const requestError = h("div", { class: "field-error", id: "agent-request-error", hidden: true });
   const errorBox = h("div", { class: "form-error", role: "alert", hidden: true });
   const checkboxes = documents.map((doc) => ({
     id: doc.id,
     input: h("input", { type: "checkbox", value: doc.id }),
     doc,
   }));
-  const submit = h("button", { class: "btn", type: "submit" }, "Iniciar tarefa");
+  const submit = h("button", { class: "btn", type: "submit" }, t("agents.start"));
 
   const documentList = documents.length
     ? h("div", { class: "form-grid" }, checkboxes.map(({ input, doc }) =>
       h("label", { class: "checkbox" }, input,
         h("span", {}, doc.original_filename,
           doc.document_type && h("span", { class: "muted small" }, ` · ${documentTypeLabel(doc.document_type)}`)))))
-    : h("p", { class: "muted small" }, "Nenhum documento enviado. ",
-      h("a", { href: "#/documentos" }, "Envie documentos"), " para o agente poder usá-los.");
+    : h("p", { class: "muted small" }, t("agents.noDocuments"),
+      h("a", { href: "#/documentos" }, t("agents.uploadFirst")), t("agents.noDocumentsTail"));
+
+  const setRequestError = (message) => {
+    requestError.textContent = message || "";
+    requestError.hidden = !message;
+    request.classList.toggle("invalid", Boolean(message));
+    if (message) request.setAttribute("aria-describedby", "agent-request-error");
+    else request.removeAttribute("aria-describedby");
+  };
+  request.addEventListener("input", () => setRequestError(""));
 
   return [
-    h("div", { class: "card-header" },
-      illustration("workflow", 44),
-      h("h2", {}, "Nova tarefa"),
-    ),
+    h("div", { class: "card-header" }, illustration("workflow", 44), h("h2", {}, t("agents.newTask"))),
     h("form", {
       novalidate: true,
       onSubmit: async (event) => {
@@ -84,12 +85,12 @@ function newTaskForm(documents) {
         errorBox.hidden = true;
         const text = request.value.trim();
         if (text.length < 3) {
-          errorBox.textContent = "Descreva a tarefa.";
-          errorBox.hidden = false;
+          setRequestError(t("agents.requestMissing"));
+          request.focus();
           return;
         }
         const ids = checkboxes.filter((c) => c.input.checked).map((c) => c.id);
-        await withBusy(submit, "Iniciando…", async () => {
+        await withBusy(submit, t("agents.starting"), async () => {
           try {
             const task = await api.executeAgent(text, ids);
             location.hash = `#/agentes/${task.id}`;
@@ -101,8 +102,9 @@ function newTaskForm(documents) {
       },
     },
       errorBox,
-      h("div", { class: "field" }, h("label", { for: "agent-request" }, "O que o agente deve fazer?"), request),
-      h("div", { class: "field" }, h("label", {}, "Documentos que o agente pode usar"), documentList),
+      h("div", { class: "field" },
+        h("label", { for: "agent-request", class: "required" }, t("agents.request")), request, requestError),
+      h("div", { class: "field" }, h("label", {}, t("agents.documents")), documentList),
       submit,
     ),
   ];
@@ -119,18 +121,15 @@ async function loadTasks(card) {
   }
 
   if (!tasks.length) {
-    card.replaceChildren(emptyState(
-      icon("process", 56),
-      "Nenhuma tarefa ainda",
-      "Crie uma tarefa acima para automatizar um fluxo de documentos.",
-    ));
+    card.replaceChildren(emptyState(icon("process", 56), t("agents.emptyTitle"), t("agents.emptyText")));
     return false;
   }
 
   card.replaceChildren(h("div", { class: "table-wrap" },
     h("table", {},
       h("thead", {}, h("tr", {},
-        h("th", {}, "Pedido"), h("th", {}, "Status"), h("th", {}, "Criada em"))),
+        h("th", {}, t("agents.colRequest")), h("th", {}, t("agents.colStatus")),
+        h("th", {}, t("agents.colCreated")))),
       h("tbody", {}, tasks.map((task) => h("tr", {},
         h("td", {}, h("a", { class: "filename", href: `#/agentes/${task.id}` }, truncate(task.request, 110))),
         h("td", {}, statusBadge(task.status)),
@@ -165,7 +164,7 @@ export async function renderAgentTask(view, id) {
 }
 
 function backLink() {
-  return h("a", { class: "back", href: "#/agentes" }, "← Agentes");
+  return h("a", { class: "back", href: "#/agentes" }, t("agents.back"));
 }
 
 function taskView(task, reload) {
@@ -173,17 +172,17 @@ function taskView(task, reload) {
     backLink(),
     h("div", { class: "page-header" },
       h("div", {},
-        h("h1", {}, "Tarefa do agente"),
+        h("h1", {}, t("agents.taskTitle")),
         h("p", {}, formatDate(task.created_at), " ", statusBadge(task.status)),
       ),
     ),
-    h("div", { class: "card" }, h("h3", {}, "Pedido"), h("p", { style: "margin: 0" }, task.request)),
+    h("div", { class: "card" }, h("h3", {}, t("agents.requestLabel")), h("p", { style: "margin: 0" }, task.request)),
     statusPanel(task, reload),
     h("div", { class: "card" },
-      h("h2", {}, "Etapas executadas"),
+      h("h2", {}, t("agents.steps")),
       task.steps.length
         ? h("ol", { class: "timeline" }, task.steps.map(stepItem))
-        : h("p", { class: "muted" }, ACTIVE.has(task.status) ? "Aguardando a primeira etapa…" : "Nenhuma etapa registrada."),
+        : h("p", { class: "muted" }, t(ACTIVE.has(task.status) ? "agents.waitingFirst" : "agents.noSteps")),
     ),
   ];
 }
@@ -194,8 +193,8 @@ function statusPanel(task, reload) {
     case "running":
       return h("div", { class: "result-banner neutral" },
         h("span", { style: "color: var(--accent)" }, icon("process", 40, "spin")),
-        h("div", {}, h("strong", {}, "O agente está trabalhando…"),
-          h("p", { class: "small" }, "Esta página atualiza sozinha.")));
+        h("div", {}, h("strong", {}, t("agents.working")),
+          h("p", { class: "small" }, t("agents.autoRefresh"))));
     case "awaiting_approval":
       return approvalPanel(task, reload);
     case "completed":
@@ -203,23 +202,23 @@ function statusPanel(task, reload) {
         return generatedResult({
           id: task.result.generated_document_id,
           format: task.result.format,
-          template_name: task.pending_action?.arguments?.template_name
-            || lastGenerationTemplate(task) || "documento",
+          template_name: lastGenerationTemplate(task) || "document",
         });
       }
       return h("div", { class: "result-banner success" },
         illustration("approved", 44),
-        h("div", {}, h("strong", {}, "Concluído"),
+        h("div", {}, h("strong", {}, t("agents.completed")),
           task.result?.summary && h("p", {}, task.result.summary)));
     case "rejected":
       return h("div", { class: "result-banner neutral" },
-        h("div", {}, h("strong", {}, "Rejeitado — nenhum documento foi gerado."),
-          task.reviewer_comment && h("p", { class: "small" }, `Comentário: ${task.reviewer_comment}`)));
+        h("div", {}, h("strong", {}, t("agents.rejected")),
+          task.reviewer_comment && h("p", { class: "small" },
+            t("agents.reviewerComment", { comment: task.reviewer_comment }))));
     case "failed":
       return h("div", { class: "result-banner danger" },
         icon("server-down", 40),
-        h("div", {}, h("strong", {}, "A tarefa falhou"),
-          h("p", { class: "small" }, task.error || "Erro desconhecido.")));
+        h("div", {}, h("strong", {}, t("agents.failed")),
+          h("p", { class: "small" }, errorText(task.error_code, task.error))));
     default:
       return null;
   }
@@ -233,15 +232,26 @@ function lastGenerationTemplate(task) {
 function approvalPanel(task, reload) {
   const { template_name: templateName, data = {}, output_format: format = "pdf" } =
     task.pending_action?.arguments || {};
-  const comment = h("textarea", { id: "review-comment", rows: 2, maxLength: 2000, placeholder: "Opcional" });
-  const approve = h("button", { class: "btn btn-success", type: "button" }, "Aprovar e gerar");
-  const reject = h("button", { class: "btn btn-danger", type: "button" }, "Rejeitar");
+  const comment = h("textarea", {
+    id: "review-comment", rows: 2, maxLength: 2000, placeholder: t("common.optional"),
+  });
+  const approve = h("button", { class: "btn btn-success", type: "button" }, t("agents.approve"));
+  const reject = h("button", { class: "btn btn-danger", type: "button" }, t("agents.reject"));
 
   async function decide(approved, button) {
-    await withBusy(button, approved ? "Gerando…" : "Rejeitando…", async () => {
+    if (!approved) {
+      const confirmed = await confirmDialog({
+        title: t("agents.rejectTitle"),
+        message: t("agents.rejectText"),
+        confirmLabel: t("agents.reject"),
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    await withBusy(button, t(approved ? "agents.approving" : "agents.rejecting"), async () => {
       try {
         await api.reviewTask(task.id, approved, comment.value.trim() || null);
-        toast(approved ? "Aprovado. Documento gerado." : "Tarefa rejeitada.", "success");
+        toast(t(approved ? "agents.approved" : "agents.rejectedToast"), "success");
       } catch (error) {
         toast(error.message, "error");
       }
@@ -260,40 +270,42 @@ function approvalPanel(task, reload) {
     h("div", { class: "approval-header" },
       icon("waiting", 48),
       h("div", {},
-        h("h2", { style: "margin: 0" }, "Sua aprovação é necessária"),
+        h("h2", { style: "margin: 0" }, t("agents.approvalTitle")),
         h("p", { class: "small", style: "margin: 0" },
-          `O agente quer gerar: ${templateTitle(templateName)} (${String(format).toUpperCase()}). Revise os dados antes de aprovar.`),
+          t("agents.approvalText", { template: templateTitle(templateName), format: String(format).toUpperCase() })),
       ),
     ),
     h("div", { class: "card", style: "margin-bottom: 1rem" }, h("table", {}, h("tbody", {}, rows))),
-    h("div", { class: "field" }, h("label", { for: "review-comment" }, "Comentário"), comment),
+    h("div", { class: "field" }, h("label", { for: "review-comment" }, t("agents.comment")), comment),
     h("div", { class: "actions", style: "justify-content: flex-start" }, approve, reject),
   );
 }
 
 /** Show a list of objects (e.g. invoice items) as a small table; other objects as JSON. */
 function valueView(value) {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return t("common.none");
   if (typeof value !== "object") return String(value);
   const isRecordList = Array.isArray(value) && value.length && value.every((v) => v && typeof v === "object");
   if (!isRecordList) return h("pre", {}, JSON.stringify(value, null, 2));
   const columns = [...new Set(value.flatMap(Object.keys))];
   return h("table", { class: "mini-table" },
     h("thead", {}, h("tr", {}, columns.map((c) => h("th", {}, fieldLabel(c))))),
-    h("tbody", {}, value.map((row) => h("tr", {}, columns.map((c) => h("td", {}, row[c] ?? "—"))))),
+    h("tbody", {}, value.map((row) => h("tr", {}, columns.map((c) => h("td", {}, row[c] ?? t("common.none")))))),
   );
 }
 
 function stepItem(step) {
   const failed = Boolean(step.result?.error);
   const waiting = step.result?.status === "awaiting_approval";
+  const toolLabel = has(`agents.tools.${step.tool}`) ? t(`agents.tools.${step.tool}`) : step.tool;
   return h("li", { class: failed ? "error" : waiting ? "waiting" : "" },
-    h("div", { class: "step-title" }, TOOL_LABELS[step.tool] || step.tool),
+    h("div", { class: "step-title" }, toolLabel),
     h("div", { class: "small muted" }, formatDate(step.at),
-      failed ? ` · erro: ${step.result.error}` : waiting ? " · aguardando aprovação" : ""),
+      failed ? t("agents.stepError", { error: step.result.error })
+        : waiting ? t("agents.stepWaiting") : ""),
     h("details", {},
-      h("summary", {}, "Detalhes"),
-      h("pre", {}, JSON.stringify({ argumentos: step.arguments, resultado: step.result }, null, 2)),
+      h("summary", {}, t("common.details")),
+      h("pre", {}, JSON.stringify({ arguments: step.arguments, result: step.result }, null, 2)),
     ),
   );
 }

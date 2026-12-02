@@ -1,21 +1,23 @@
 import { api } from "../api.js";
+import { t } from "../i18n.js";
 import {
-  confirmAction, documentTypeLabel, emptyState, fieldLabel, formatDate, formatSize, h, icon,
-  illustration, statusBadge, toast, withBusy,
+  FieldError, confirmDialog, documentTypeLabel, emptyState, errorState, fieldLabel, formField,
+  formatDate, formatSize, h, icon, illustration, showFieldErrors, statusBadge, toast, withBusy,
 } from "../ui.js";
 
 const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.tif,.tiff";
+const MAX_UPLOAD_MB = 10;
 
 // ---------- List ----------
 
 export async function renderDocuments(view) {
-  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, "Carregando…"));
+  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
 
   view.append(
     h("div", { class: "page-header" },
       h("div", {},
-        h("h1", {}, "Documentos"),
-        h("p", {}, "Envie documentos para extrair os dados automaticamente."),
+        h("h1", {}, t("documents.title")),
+        h("p", {}, t("documents.subtitle")),
       ),
     ),
     h("div", { class: "card" }, uploadZone(() => loadList(listCard))),
@@ -28,16 +30,20 @@ function uploadZone(onUploaded) {
   const input = h("input", { type: "file", accept: ACCEPT, multiple: true, hidden: true });
   const zone = h("div", { class: "dropzone", role: "button", tabindex: "0" },
     icon("upload", 44),
-    h("p", {}, h("strong", {}, "Arraste arquivos aqui"), " ou clique para selecionar"),
-    h("p", { class: "small" }, "PDF, DOCX, PNG, JPG ou TIFF · até 10 MB"),
+    h("p", {}, h("strong", {}, t("documents.dropTitle")), t("documents.dropOr")),
+    h("p", { class: "small" }, t("documents.dropHint", { max: MAX_UPLOAD_MB })),
     input,
   );
 
   async function upload(files) {
     for (const file of files) {
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        toast(`${file.name}: ${t("errors.file_too_large", { max: MAX_UPLOAD_MB })}`, "error");
+        continue;
+      }
       try {
         await api.uploadDocument(file);
-        toast(`"${file.name}" enviado.`, "success");
+        toast(t("documents.uploaded", { name: file.name }), "success");
       } catch (error) {
         toast(`${file.name}: ${error.message}`, "error");
       }
@@ -46,7 +52,12 @@ function uploadZone(onUploaded) {
   }
 
   zone.addEventListener("click", () => input.click());
-  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") input.click(); });
+  zone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      input.click();
+    }
+  });
   input.addEventListener("change", () => { upload([...input.files]); input.value = ""; });
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("dragover"); });
   zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
@@ -69,10 +80,7 @@ async function loadList(card) {
 
   if (!documents.length) {
     card.replaceChildren(emptyState(
-      illustration("folder", 110),
-      "Nenhum documento ainda",
-      "Envie uma nota fiscal, contrato ou documento escaneado para começar.",
-    ));
+      illustration("folder", 110), t("documents.emptyTitle"), t("documents.emptyText")));
     return;
   }
 
@@ -83,10 +91,10 @@ async function loadList(card) {
       type: "button",
       onClick: async () => {
         if (extracted) return (location.hash = `#/documentos/${doc.id}`);
-        await withBusy(extractButton, "Extraindo…", async () => {
+        await withBusy(extractButton, t("documents.extracting"), async () => {
           try {
             await api.extract(doc.id);
-            toast("Dados extraídos.", "success");
+            toast(t("documents.extracted"), "success");
             location.hash = `#/documentos/${doc.id}`;
           } catch (error) {
             toast(error.message, "error");
@@ -94,7 +102,7 @@ async function loadList(card) {
           }
         });
       },
-    }, extracted ? "Ver dados" : "Extrair dados");
+    }, t(extracted ? "documents.viewData" : "documents.extract"));
 
     return h("tr", {},
       h("td", {},
@@ -109,11 +117,11 @@ async function loadList(card) {
         h("button", {
           class: "btn btn-secondary btn-sm", type: "button",
           onClick: () => downloadOriginal(doc).catch((e) => toast(e.message, "error")),
-        }, "Baixar"),
+        }, t("common.download")),
         h("button", {
           class: "btn btn-danger btn-sm", type: "button",
           onClick: () => removeDocument(doc, () => loadList(card)),
-        }, "Excluir"),
+        }, t("common.delete")),
       )),
     );
   });
@@ -122,8 +130,9 @@ async function loadList(card) {
     h("div", { class: "table-wrap" },
       h("table", {},
         h("thead", {}, h("tr", {},
-          h("th", {}, "Arquivo"), h("th", {}, "Tipo"), h("th", {}, "Status"),
-          h("th", {}, "Enviado em"), h("th", { "aria-label": "Ações" }),
+          h("th", {}, t("documents.colFile")), h("th", {}, t("documents.colType")),
+          h("th", {}, t("documents.colStatus")), h("th", {}, t("documents.colUploaded")),
+          h("th", { "aria-label": t("common.actions") }),
         )),
         h("tbody", {}, rows),
       ),
@@ -132,14 +141,21 @@ async function loadList(card) {
 }
 
 function downloadOriginal(doc, inline = false) {
-  return api.openFile(`/documents/${doc.id}/file${inline ? "?inline=true" : ""}`, doc.original_filename, { inline });
+  return api.openFile(
+    `/documents/${doc.id}/file${inline ? "?inline=true" : ""}`, doc.original_filename, { inline });
 }
 
 async function removeDocument(doc, onDone) {
-  if (!confirmAction(`Excluir "${doc.original_filename}"? Esta ação não pode ser desfeita.`)) return;
+  const confirmed = await confirmDialog({
+    title: t("documents.deleteTitle"),
+    message: t("documents.deleteText", { name: doc.original_filename }),
+    confirmLabel: t("common.delete"),
+    danger: true,
+  });
+  if (!confirmed) return;
   try {
     await api.deleteDocument(doc.id);
-    toast("Documento excluído.", "success");
+    toast(t("documents.deleted"), "success");
     onDone();
   } catch (error) {
     toast(error.message, "error");
@@ -172,57 +188,51 @@ export async function renderDocument(view, id) {
         canPreview && h("button", {
           class: "btn btn-secondary", type: "button",
           onClick: () => downloadOriginal(doc, true).catch((e) => toast(e.message, "error")),
-        }, "Visualizar"),
+        }, t("common.preview")),
         h("button", {
           class: "btn btn-secondary", type: "button",
           onClick: () => downloadOriginal(doc).catch((e) => toast(e.message, "error")),
-        }, "Baixar"),
+        }, t("common.download")),
         h("button", {
           class: "btn btn-danger", type: "button",
           onClick: () => removeDocument(doc, () => (location.hash = "#/documentos")),
-        }, "Excluir"),
+        }, t("common.delete")),
       ),
     ),
     dataCard,
   );
 
-  if (doc.status === "extracted") {
-    await showExtraction(dataCard, doc);
-  } else {
-    showNotExtracted(dataCard, doc);
-  }
+  if (doc.status === "extracted") await showExtraction(dataCard, doc);
+  else showNotExtracted(dataCard, doc);
 }
 
 function backLink() {
-  return h("a", { class: "back", href: "#/documentos" }, "← Documentos");
+  return h("a", { class: "back", href: "#/documentos" }, t("documents.back"));
 }
 
-function showNotExtracted(card, doc) {
+function showNotExtracted(card, doc, error = null) {
+  const failed = doc.status === "failed";
   const button = h("button", { class: "btn", type: "button", onClick: () => runExtraction(card, doc) },
-    doc.status === "failed" ? "Tentar novamente" : "Extrair dados");
+    t(failed ? "documents.retry" : "documents.extract"));
   card.replaceChildren(emptyState(
     icon("search-document", 64),
-    doc.status === "failed" ? "A extração falhou" : "Dados ainda não extraídos",
-    "A IA vai ler o documento, identificar o tipo e extrair as informações principais.",
+    t(failed ? "documents.failedTitle" : "documents.notExtractedTitle"),
+    error ? error.message : t("documents.notExtractedText"),
     button,
   ));
 }
 
 async function runExtraction(card, doc) {
   card.replaceChildren(emptyState(
-    illustration("scanning", 90),
-    "Lendo o documento…",
-    "Isso pode levar alguns segundos. Documentos escaneados passam por OCR.",
-  ));
+    illustration("scanning", 90), t("documents.readingTitle"), t("documents.readingText")));
   try {
     await api.extract(doc.id);
-    toast("Dados extraídos.", "success");
+    toast(t("documents.extracted"), "success");
     doc.status = "extracted";
     await showExtraction(card, doc);
   } catch (error) {
-    toast(error.message, "error");
     doc.status = "failed";
-    showNotExtracted(card, doc);
+    showNotExtracted(card, doc, error);
   }
 }
 
@@ -235,47 +245,60 @@ async function showExtraction(card, doc) {
     return;
   }
 
-  const inputs = Object.entries(extraction.data).map(([key, value]) => fieldEditor(key, value));
+  const fields = Object.entries(extraction.data).map(([key, value]) => fieldEditor(key, value));
   const errorBox = h("div", { class: "form-error", role: "alert", hidden: true });
-  const saveButton = h("button", { class: "btn", type: "submit" }, "Salvar correções");
+  const saveButton = h("button", { class: "btn", type: "submit" }, t("documents.save"));
+
+  const showError = (message) => {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  };
 
   const form = h("form", {
     novalidate: true,
     onSubmit: async (event) => {
       event.preventDefault();
       errorBox.hidden = true;
+      showFieldErrors(fields, {});
+
       let data;
       try {
-        data = Object.fromEntries(inputs.map((field) => [field.key, field.read()]));
+        data = Object.fromEntries(fields.map((field) => [field.key, field.read()]));
       } catch (error) {
-        errorBox.textContent = error.message;
-        errorBox.hidden = false;
-        return;
+        if (error instanceof FieldError) {
+          showFieldErrors(fields, { [error.key]: error.message });
+          return;
+        }
+        throw error;
       }
-      await withBusy(saveButton, "Salvando…", async () => {
+
+      await withBusy(saveButton, t("documents.saving"), async () => {
         try {
           await api.saveExtraction(doc.id, data);
-          toast("Correções salvas.", "success");
+          toast(t("documents.saved"), "success");
           await showExtraction(card, doc);
         } catch (error) {
-          errorBox.textContent = error.message;
-          errorBox.hidden = false;
+          const marked = showFieldErrors(fields, error.fieldMessages || {});
+          showError(marked ? t("validation.fixFields") : error.message);
         }
       });
     },
   },
     errorBox,
-    h("div", { class: "form-grid" }, inputs.map((field) => field.element)),
+    h("div", { class: "form-grid" }, fields.map((field) => field.element)),
     h("div", { class: "actions", style: "justify-content: flex-start" },
       saveButton,
       h("button", {
         class: "btn btn-secondary", type: "button",
-        onClick: () => {
-          if (confirmAction("Extrair novamente? As correções manuais serão substituídas.")) {
-            runExtraction(card, doc);
-          }
+        onClick: async () => {
+          const confirmed = await confirmDialog({
+            title: t("documents.reextractTitle"),
+            message: t("documents.reextractText"),
+            confirmLabel: t("documents.reextractConfirm"),
+          });
+          if (confirmed) runExtraction(card, doc);
         },
-      }, "Extrair novamente"),
+      }, t("documents.reextract")),
     ),
   );
 
@@ -283,15 +306,15 @@ async function showExtraction(card, doc) {
     h("div", { class: "card-header" },
       illustration("data-extraction", 44),
       h("div", {},
-        h("h2", {}, "Dados extraídos"),
+        h("h2", {}, t("documents.dataTitle")),
         h("div", { class: "small muted" },
           documentTypeLabel(extraction.document_type),
-          extraction.used_ocr ? " · lido com OCR" : "",
-          extraction.corrected_by_user ? " · revisado manualmente" : "",
+          extraction.used_ocr ? t("documents.readWithOcr") : "",
+          extraction.corrected_by_user ? t("documents.reviewed") : "",
         ),
       ),
     ),
-    h("p", { class: "muted small" }, "Revise os valores e corrija o que for necessário antes de usar os dados."),
+    h("p", { class: "muted small" }, t("documents.reviewHint")),
     form,
   );
 }
@@ -303,37 +326,34 @@ function fieldEditor(key, value) {
   const isNumber = typeof value === "number";
 
   const input = isComplex
-    ? h("textarea", { id, class: "code", rows: Math.min(10, JSON.stringify(value, null, 2).split("\n").length + 1) })
+    ? h("textarea", {
+      id, class: "code", rows: Math.min(10, JSON.stringify(value, null, 2).split("\n").length + 1),
+    })
     : h("input", { id, type: "text", inputmode: isNumber ? "decimal" : undefined });
   input.value = isComplex ? JSON.stringify(value, null, 2) : value ?? "";
 
+  const field = formField(input, fieldLabel(key), {
+    wide: isComplex, hint: isComplex ? t("common.json") : "",
+  });
   return {
     key,
-    element: h("div", { class: isComplex ? "field wide" : "field" },
-      h("label", { for: id }, fieldLabel(key),
-        isComplex ? h("span", { class: "hint" }, " (JSON)") : null),
-      input,
-    ),
+    ...field,
     read() {
       const raw = input.value.trim();
       if (isComplex) {
         try {
           return JSON.parse(raw || (Array.isArray(value) ? "[]" : "{}"));
         } catch {
-          throw new Error(`"${fieldLabel(key)}" não é um JSON válido.`);
+          throw new FieldError(key, t("validation.json"));
         }
       }
       if (raw === "") return null;
       if (isNumber) {
         const number = Number(raw.replace(",", "."));
-        if (Number.isNaN(number)) throw new Error(`"${fieldLabel(key)}" deve ser um número.`);
+        if (Number.isNaN(number)) throw new FieldError(key, t("validation.number"));
         return number;
       }
       return raw;
     },
   };
-}
-
-export function errorState(error) {
-  return emptyState(icon("server-down", 64), "Algo deu errado", error.message);
 }

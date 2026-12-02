@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core import storage
-from app.core.errors import AppError, InvalidInputError, NotFoundError
+from app.core.errors import AppError, InvalidInputError, NotFoundError, field_errors
 from app.models import Document, Extraction, User
 from app.schemas.extraction import SCHEMAS_BY_TYPE
 from app.services.documents import get_document
@@ -28,7 +28,9 @@ def run_extraction(db: Session, user: User, document_id: uuid.UUID) -> Extractio
 def _extract(db: Session, document: Document) -> Extraction:
     extracted = extract_text(storage.read_file(document.storage_path), document.extension)
     if not extracted.text:
-        raise InvalidInputError("No text could be extracted from the document")
+        raise InvalidInputError(
+            "No text could be extracted from the document", code="no_text_extracted"
+        )
 
     classification = structured.classify(db, document.owner_id, extracted.text)
     data = structured.extract(db, document.owner_id, extracted.text, classification.document_type)
@@ -55,7 +57,7 @@ def _extract(db: Session, document: Document) -> Extraction:
 def get_extraction(db: Session, user: User, document_id: uuid.UUID) -> Extraction:
     document = get_document(db, user, document_id)
     if document.extraction is None:
-        raise NotFoundError("Document has not been extracted yet")
+        raise NotFoundError("Document has not been extracted yet", code="not_extracted")
     return document.extraction
 
 
@@ -66,7 +68,11 @@ def correct_extraction(db: Session, user: User, document_id: uuid.UUID, data: di
     try:
         validated = schema.model_validate(data)
     except ValidationError as exc:
-        raise InvalidInputError(f"Invalid {extraction.document_type} data: {exc}") from exc
+        raise InvalidInputError(
+            f"Invalid {extraction.document_type} data",
+            code="validation_error",
+            errors=field_errors(exc),
+        ) from exc
     extraction.data = validated.model_dump(mode="json")
     extraction.corrected_by_user = True
     db.commit()

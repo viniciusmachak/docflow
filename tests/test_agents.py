@@ -118,6 +118,8 @@ def test_invalid_generation_data_is_returned_to_agent(
     task = execute(client, auth_headers, document_id)
     assert task["status"] == "completed"
     assert "error" in task["steps"][0]["result"]
+    # The agent receives the exact fields to fix.
+    assert {"field": "supplier", "type": "missing"} in task["steps"][0]["result"]["fields"]
     assert task["pending_action"] is None
     assert task["result"]["summary"] == "Missing supplier and total amount."
 
@@ -169,6 +171,7 @@ def test_ai_failure_is_retried_then_marked_failed(
     assert task["attempts"] == 2
     assert len(calls) == 2
     assert "unavailable" in task["error"]
+    assert task["error_code"] == "external_service_error"
 
 
 def test_tasks_are_private(client, auth_headers, other_headers, uploaded_invoice, monkeypatch):

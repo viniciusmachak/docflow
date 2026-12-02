@@ -92,6 +92,10 @@ def test_generate_rejects_missing_fields(client, auth_headers):
         headers=auth_headers,
     )
     assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    missing = {e["field"] for e in body["errors"] if e["type"] == "missing"}
+    assert {"position", "company_name", "city"} <= missing
 
 
 def test_generate_unknown_template(client, auth_headers):
@@ -99,6 +103,7 @@ def test_generate_unknown_template(client, auth_headers):
         "/documents/generate", json={"template_name": "nope", "data": {}}, headers=auth_headers
     )
     assert response.status_code == 404
+    assert response.json()["code"] == "template_not_found"
 
 
 def test_generated_documents_are_private(client, auth_headers, other_headers):

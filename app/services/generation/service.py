@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core import storage
 from app.core.config import get_settings
-from app.core.errors import InvalidInputError, NotFoundError
+from app.core.errors import InvalidInputError, NotFoundError, field_errors
 from app.models import GeneratedDocument, User
 from app.repositories.scoping import get_owned, list_owned
 from app.services.generation import renderer
@@ -21,7 +21,7 @@ OutputFormat = Literal["docx", "pdf"]
 def get_template(name: str) -> TemplateDefinition:
     template = TEMPLATES.get(name)
     if template is None:
-        raise NotFoundError(f"Template '{name}' not found")
+        raise NotFoundError(f"Template '{name}' not found", code="template_not_found")
     return template
 
 
@@ -30,7 +30,11 @@ def validate_template_data(template_name: str, data: dict) -> BaseModel:
     try:
         return template.schema.model_validate(data)
     except ValidationError as exc:
-        raise InvalidInputError(f"Invalid data for template '{template_name}': {exc}") from exc
+        raise InvalidInputError(
+            f"Invalid data for template '{template_name}'",
+            code="validation_error",
+            errors=field_errors(exc),
+        ) from exc
 
 
 def generate_document(
@@ -71,7 +75,7 @@ def generate_document(
 def get_generated(db: Session, user: User, generated_id: uuid.UUID) -> GeneratedDocument:
     generated = get_owned(db, GeneratedDocument, generated_id, user)
     if generated is None:
-        raise NotFoundError("Generated document not found")
+        raise NotFoundError("Generated document not found", code="generated_not_found")
     return generated
 
 

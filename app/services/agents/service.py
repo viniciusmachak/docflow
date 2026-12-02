@@ -49,6 +49,7 @@ def _execute_with_retries(db: Session, task: AgentTask, user: User) -> None:
         task.status = "running"
         task.steps = []
         task.error = None
+        task.error_code = None
         db.commit()
         try:
             orchestrator.run(ToolContext(db=db, user=user, task=task))
@@ -57,6 +58,7 @@ def _execute_with_retries(db: Session, task: AgentTask, user: User) -> None:
         except ExternalServiceError as exc:
             db.rollback()
             task.error = exc.message
+            task.error_code = exc.code
             logger.warning(
                 "Agent attempt failed", extra={"task_id": str(task.id), "attempt": task.attempts}
             )
@@ -64,6 +66,7 @@ def _execute_with_retries(db: Session, task: AgentTask, user: User) -> None:
             db.rollback()
             logger.exception("Agent task crashed", extra={"task_id": str(task.id)})
             task.error = exc.message if isinstance(exc, AppError) else "Unexpected error"
+            task.error_code = exc.code if isinstance(exc, AppError) else "internal_error"
             break
     task.status = "failed"
     db.commit()
@@ -72,7 +75,7 @@ def _execute_with_retries(db: Session, task: AgentTask, user: User) -> None:
 def get_task(db: Session, user: User, task_id: uuid.UUID) -> AgentTask:
     task = get_owned(db, AgentTask, task_id, user)
     if task is None:
-        raise NotFoundError("Agent task not found")
+        raise NotFoundError("Agent task not found", code="task_not_found")
     return task
 
 
@@ -86,7 +89,10 @@ def review_task(
     """Human decision on the action the agent proposed. Approval executes it."""
     task = get_task(db, user, task_id)
     if task.status != "awaiting_approval" or not task.pending_action:
-        raise ConflictError(f"Task is not awaiting approval (status: {task.status})")
+        raise ConflictError(
+            f"Task is not awaiting approval (status: {task.status})",
+            code="task_not_awaiting_approval",
+        )
 
     task.reviewer_comment = comment
     if not approved:
@@ -102,6 +108,7 @@ def review_task(
     except AppError as exc:
         task.status = "failed"
         task.error = exc.message
+        task.error_code = exc.code
         db.commit()
         raise
     task.status = "completed"

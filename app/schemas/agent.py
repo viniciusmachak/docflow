@@ -25,6 +25,7 @@ class AgentTaskResponse(BaseModel):
     pending_action: dict | None
     result: dict | None
     error: str | None
+    error_code: str | None
     attempts: int
     reviewer_comment: str | None
     created_at: datetime

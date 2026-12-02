@@ -1,16 +1,16 @@
 import { api } from "../api.js";
-import { emptyState, formatDate, h, icon, templateTitle, toast } from "../ui.js";
-import { errorState } from "./documents.js";
+import { t } from "../i18n.js";
+import { emptyState, errorState, formatDate, h, icon, templateTitle, toast } from "../ui.js";
 
 export async function renderHistory(view) {
-  const card = h("div", { class: "card" }, h("div", { class: "state" }, "Carregando…"));
+  const card = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
   view.append(
     h("div", { class: "page-header" },
       h("div", {},
-        h("h1", {}, "Histórico"),
-        h("p", {}, "Todos os documentos gerados, por você ou pelos agentes."),
+        h("h1", {}, t("history.title")),
+        h("p", {}, t("history.subtitle")),
       ),
-      h("a", { class: "btn", href: "#/gerar" }, "Gerar documento"),
+      h("a", { class: "btn", href: "#/gerar" }, t("generate.submit")),
     ),
     card,
   );
@@ -24,11 +24,7 @@ export async function renderHistory(view) {
   }
 
   if (!generated.length) {
-    card.replaceChildren(emptyState(
-      icon("printer", 64),
-      "Nenhum documento gerado",
-      "Os documentos que você ou os agentes gerarem aparecerão aqui.",
-    ));
+    card.replaceChildren(emptyState(icon("printer", 64), t("history.emptyTitle"), t("history.emptyText")));
     return;
   }
 
@@ -39,19 +35,19 @@ export async function renderHistory(view) {
       h("td", { class: "filename" }, templateTitle(item.template_name)),
       h("td", {}, h("span", { class: "badge badge-neutral" }, item.format.toUpperCase())),
       h("td", {}, item.source === "agent"
-        ? h("a", { href: `#/agentes/${item.agent_task_id}` }, "Agente")
-        : "Manual"),
+        ? h("a", { href: `#/agentes/${item.agent_task_id}` }, t("history.agent"))
+        : t("history.manual")),
       h("td", { class: "small muted" }, formatDate(item.created_at)),
       h("td", {}, h("div", { class: "actions" },
         item.format === "pdf" && h("button", {
           class: "btn btn-secondary btn-sm", type: "button",
           onClick: () => api.openFile(`${path}?inline=true`, filename, { inline: true })
             .catch((e) => toast(e.message, "error")),
-        }, "Visualizar"),
+        }, t("common.preview")),
         h("button", {
           class: "btn btn-sm", type: "button",
           onClick: () => api.openFile(path, filename).catch((e) => toast(e.message, "error")),
-        }, "Baixar"),
+        }, t("common.download")),
       )),
     );
   });
@@ -59,8 +55,9 @@ export async function renderHistory(view) {
   card.replaceChildren(h("div", { class: "table-wrap" },
     h("table", {},
       h("thead", {}, h("tr", {},
-        h("th", {}, "Modelo"), h("th", {}, "Formato"), h("th", {}, "Origem"),
-        h("th", {}, "Gerado em"), h("th", { "aria-label": "Ações" }),
+        h("th", {}, t("history.colTemplate")), h("th", {}, t("history.colFormat")),
+        h("th", {}, t("history.colSource")), h("th", {}, t("history.colGenerated")),
+        h("th", { "aria-label": t("common.actions") }),
       )),
       h("tbody", {}, rows),
     ),

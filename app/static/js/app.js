@@ -1,4 +1,5 @@
 import { api, auth, setUnauthorizedHandler } from "./api.js";
+import { applyStaticTranslations, onLanguageChange, setLanguage, t } from "./i18n.js";
 import { toast } from "./ui.js";
 import { renderAgentTask, renderAgents } from "./views/agents.js";
 import { renderDocument, renderDocuments } from "./views/documents.js";
@@ -29,7 +30,10 @@ async function route() {
   cleanup = null;
 
   document.querySelectorAll(".nav a").forEach((link) => {
-    link.classList.toggle("active", path.split("/")[0] === link.dataset.route);
+    const active = path.split("/")[0] === link.dataset.route;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   });
 
   for (const [pattern, render] of routes) {
@@ -70,29 +74,31 @@ const tabLogin = document.getElementById("tab-login");
 const tabRegister = document.getElementById("tab-register");
 const submit = document.getElementById("auth-submit");
 const errorBox = document.getElementById("auth-error");
+const emailInput = document.getElementById("auth-email");
 const passwordInput = document.getElementById("auth-password");
 
 function setMode(next) {
   mode = next;
   tabLogin.setAttribute("aria-selected", String(mode === "login"));
   tabRegister.setAttribute("aria-selected", String(mode === "register"));
-  submit.textContent = mode === "login" ? "Entrar" : "Criar conta";
+  submit.textContent = t(mode === "login" ? "auth.login" : "auth.register");
   passwordInput.autocomplete = mode === "login" ? "current-password" : "new-password";
   document.getElementById("password-hint").hidden = mode === "login";
-  errorBox.hidden = true;
+  clearAuthError();
 }
 tabLogin.addEventListener("click", () => setMode("login"));
 tabRegister.addEventListener("click", () => setMode("register"));
 
 document.getElementById("auth-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const email = document.getElementById("auth-email").value.trim();
+  const email = emailInput.value.trim();
   const password = passwordInput.value;
-  errorBox.hidden = true;
+  clearAuthError();
 
-  if (!email || !password) return showAuthError("Informe e-mail e senha.");
+  if (!email || !password) return showAuthError(t("auth.missingFields"), !email ? emailInput : passwordInput);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showAuthError(t("auth.invalidEmail"), emailInput);
   if (mode === "register" && password.length < 8) {
-    return showAuthError("A senha deve ter pelo menos 8 caracteres.");
+    return showAuthError(t("auth.shortPassword"), passwordInput);
   }
 
   submit.disabled = true;
@@ -104,19 +110,25 @@ document.getElementById("auth-form").addEventListener("submit", async (event) =>
     if (!location.hash) location.hash = "#/documentos";
     await showApp();
   } catch (error) {
-    showAuthError(
-      error.status === 401 ? "E-mail ou senha incorretos."
-        : error.status === 409 ? "Este e-mail já está cadastrado."
-        : error.message,
-    );
+    showAuthError(error.message, error.code === "email_taken" ? emailInput : null);
   } finally {
     submit.disabled = false;
   }
 });
 
-function showAuthError(message) {
+function showAuthError(message, input = null) {
   errorBox.textContent = message;
   errorBox.hidden = false;
+  if (input) {
+    input.classList.add("invalid");
+    input.focus();
+  }
+}
+
+function clearAuthError() {
+  errorBox.hidden = true;
+  emailInput.classList.remove("invalid");
+  passwordInput.classList.remove("invalid");
 }
 
 document.getElementById("logout").addEventListener("click", () => {
@@ -125,11 +137,22 @@ document.getElementById("logout").addEventListener("click", () => {
 });
 
 setUnauthorizedHandler(() => {
-  toast("Sua sessão expirou. Entre novamente.", "error");
+  toast(t("auth.sessionExpired"), "error");
   showLogin();
+});
+
+// ---------- Language ----------
+document.querySelectorAll("[data-lang]").forEach((button) => {
+  button.addEventListener("click", () => setLanguage(button.dataset.lang));
+});
+onLanguageChange(() => {
+  setMode(mode);
+  if (!appView.hidden) route(); // re-render the current screen in the new language
 });
 
 window.addEventListener("hashchange", () => { if (auth.token) route(); });
 
+applyStaticTranslations();
+setMode("login");
 if (auth.token) showApp();
 else showLogin();

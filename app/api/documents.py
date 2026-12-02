@@ -17,7 +17,9 @@ def upload_document(file: UploadFile, user: CurrentUser, db: DbSession):
     max_bytes = get_settings().max_upload_bytes
     content = file.file.read(max_bytes + 1)  # read at most one byte past the limit
     if len(content) > max_bytes:
-        raise InvalidInputError(f"File exceeds the {get_settings().max_upload_mb} MB limit")
+        raise InvalidInputError(
+            f"File exceeds the {get_settings().max_upload_mb} MB limit", code="file_too_large"
+        )
     return document_service.create_document(db, user, file.filename or "", content)
 
 

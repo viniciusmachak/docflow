@@ -51,6 +51,7 @@ def run(ctx: ToolContext) -> None:
 
     task.status = "failed"
     task.error = "The agent reached the maximum number of steps without finishing"
+    task.error_code = "agent_max_steps"
 
 
 def _handle_tool_call(ctx: ToolContext, call: Any, messages: list[dict[str, Any]]) -> bool:
@@ -75,6 +76,8 @@ def _handle_tool_call(ctx: ToolContext, call: Any, messages: list[dict[str, Any]
     except (AppError, json.JSONDecodeError, TypeError) as exc:
         message = exc.message if isinstance(exc, AppError) else f"Invalid arguments: {exc}"
         result = {"error": message}
+        if isinstance(exc, AppError) and exc.errors:
+            result["fields"] = exc.errors  # lets the model fix exactly what is wrong
 
     _record(ctx, name, arguments, result)
     messages.append(
