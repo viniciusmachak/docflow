@@ -1,0 +1,30 @@
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import AppError, ConflictError
+from app.core.security import create_access_token, hash_password, verify_password
+from app.models import User
+from app.repositories import users as user_repo
+
+
+class AuthenticationError(AppError):
+    status_code = 401
+
+
+class RegistrationDisabledError(AppError):
+    status_code = 403
+
+
+def register(db: Session, email: str, password: str) -> User:
+    if not get_settings().allow_registration:
+        raise RegistrationDisabledError("Registration is disabled")
+    if user_repo.get_by_email(db, email):
+        raise ConflictError("Email is already registered")
+    return user_repo.create(db, email, hash_password(password))
+
+
+def login(db: Session, email: str, password: str) -> str:
+    user = user_repo.get_by_email(db, email)
+    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+        raise AuthenticationError("Incorrect email or password")
+    return create_access_token(str(user.id))
