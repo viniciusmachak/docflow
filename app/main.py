@@ -18,6 +18,20 @@ logger = logging.getLogger("app.request")
 STATIC_DIR = Path(__file__).parent / "static"
 
 
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files that browsers must revalidate on every load.
+
+    File names carry no version hash, so without this browsers keep serving old
+    JS/CSS after a deploy. `no-cache` still lets them reuse their copy when the
+    server answers 304 Not Modified (ETag/Last-Modified), so repeat loads stay cheap.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -71,7 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
 
     # Web interface (plain HTML/JS, no build step). The API stays at the root paths.
-    app.mount("/app", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")
+    app.mount("/app", RevalidatedStaticFiles(directory=STATIC_DIR, html=True), name="frontend")
 
     @app.get("/", include_in_schema=False)
     def index():

@@ -58,3 +58,13 @@ def test_frontend_is_served(client):
     assert "DocFlow AI" in page.text
     assert client.get("/app/js/app.js").status_code == 200
     assert client.get("/app/images/background.jpg").status_code == 200
+
+
+def test_frontend_files_are_revalidated(client):
+    script = client.get("/app/js/app.js")
+    assert script.headers["cache-control"] == "no-cache"
+
+    # Unchanged files still answer 304, so revalidation stays cheap.
+    revalidated = client.get("/app/js/app.js", headers={"If-None-Match": script.headers["etag"]})
+    assert revalidated.status_code == 304
+    assert client.get("/app/").headers["cache-control"] == "no-cache"
