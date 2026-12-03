@@ -77,11 +77,12 @@ All settings come from environment variables. See `.env.example` for the full li
 | `STORAGE_DIR` | Where uploaded and generated files are stored | `storage` |
 | `MAX_UPLOAD_MB` | Maximum upload size | `10` |
 | `AGENT_MAX_STEPS` | Maximum tool calls per agent run | `8` |
+| `AI_CALLS_PER_HOUR` | Maximum LLM calls per user in the last hour; extraction and agent requests get `429 ai_rate_limited` beyond it. `0` disables the limit; admins are exempt | `60` |
 | `CORS_ORIGINS` | JSON list of allowed origins | `[]` |
 
 ## API
 
-Every endpoint except `/health`, `/auth/register` and `/auth/login` needs `Authorization: Bearer <token>`. Users can only see their own documents and tasks; admins can see everything. Interactive docs are at `/docs`.
+Every endpoint except `/health`, `/auth/config`, `/auth/register` and `/auth/login` needs `Authorization: Bearer <token>`. Users can only see their own documents and tasks; admins can see everything. Interactive docs are at `/docs`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -89,6 +90,7 @@ Every endpoint except `/health`, `/auth/register` and `/auth/login` needs `Autho
 | POST | `/auth/register` | Create a user `{email, password}` |
 | POST | `/auth/login` | OAuth2 form (`username`, `password`) → JWT |
 | GET | `/auth/me` | Current user |
+| GET | `/auth/config` | Public login settings (`allow_registration`); the web app hides the sign-up tab when it is `false` |
 | POST | `/documents/upload` | Upload a file (multipart field `file`) |
 | GET | `/documents` | List documents (`limit`, `offset`) |
 | GET | `/documents/{id}` | Document metadata |

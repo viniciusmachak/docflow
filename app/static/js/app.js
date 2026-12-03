@@ -152,7 +152,17 @@ onLanguageChange(() => {
 
 window.addEventListener("hashchange", () => { if (auth.token) route(); });
 
+// Hide the sign-up tab when the server has registration turned off.
+async function applyAuthConfig() {
+  try {
+    const { allow_registration } = await api.authConfig();
+    document.querySelector("#login-view .tabs").hidden = !allow_registration;
+    if (!allow_registration && mode === "register") setMode("login");
+  } catch { /* keep the tabs; the server still rejects sign-ups if disabled */ }
+}
+
 applyStaticTranslations();
 setMode("login");
+applyAuthConfig();
 if (auth.token) showApp();
 else showLogin();

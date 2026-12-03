@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     openai_timeout_seconds: float = 60.0
     openai_max_retries: int = 2
+    # Max LLM calls per user in the last hour (0 = no limit). Admins are exempt.
+    # Protects the OpenAI budget when a public demo login is shared.
+    ai_calls_per_hour: int = 60
 
     storage_dir: Path = Path("storage")
     templates_dir: Path = Path("templates")

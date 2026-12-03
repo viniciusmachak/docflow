@@ -1,0 +1,84 @@
+from datetime import timedelta
+
+import pytest
+
+from app.core.config import get_settings
+from app.core.database import SessionLocal
+from app.models import AIUsage, User
+from app.models.base import utcnow
+from app.services import llm
+from tests.fakes import fake_parse_structured
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    monkeypatch.setattr(llm, "parse_structured", fake_parse_structured)
+
+
+def record_usage(email: str, calls: int, age: timedelta = timedelta(0)) -> None:
+    with SessionLocal() as db:
+        user = db.query(User).filter_by(email=email).one()
+        for _ in range(calls):
+            db.add(AIUsage(user_id=user.id, operation="test", model="m", created_at=utcnow() - age))
+        db.commit()
+
+
+def test_extract_is_blocked_after_hourly_limit(
+    client, auth_headers, uploaded_invoice, fake_llm, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 3)
+    record_usage("user@example.com", 3)
+
+    response = client.post(f"/documents/{uploaded_invoice['id']}/extract", headers=auth_headers)
+    assert response.status_code == 429
+    assert response.json()["code"] == "ai_rate_limited"
+
+
+def test_agent_execute_is_blocked_after_hourly_limit(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 1)
+    record_usage("user@example.com", 1)
+
+    response = client.post(
+        "/agents/execute", json={"request": "anything", "document_ids": []}, headers=auth_headers
+    )
+    assert response.status_code == 429
+    assert response.json()["code"] == "ai_rate_limited"
+
+
+def test_old_calls_do_not_count(client, auth_headers, uploaded_invoice, fake_llm, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 3)
+    record_usage("user@example.com", 5, age=timedelta(hours=2))
+
+    response = client.post(f"/documents/{uploaded_invoice['id']}/extract", headers=auth_headers)
+    assert response.status_code == 200
+
+
+def test_limit_is_per_user(
+    client, auth_headers, other_headers, uploaded_invoice, fake_llm, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 3)
+    record_usage("other@example.com", 10)
+
+    response = client.post(f"/documents/{uploaded_invoice['id']}/extract", headers=auth_headers)
+    assert response.status_code == 200
+
+
+def test_zero_disables_limit_and_admins_are_exempt(
+    client, auth_headers, uploaded_invoice, fake_llm, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 0)
+    record_usage("user@example.com", 100)
+    url = f"/documents/{uploaded_invoice['id']}/extract"
+    assert client.post(url, headers=auth_headers).status_code == 200
+
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 1)
+    with SessionLocal() as db:
+        db.query(User).filter_by(email="user@example.com").one().role = "admin"
+        db.commit()
+    assert client.post(url, headers=auth_headers).status_code == 200
+
+
+def test_auth_config_reports_registration(client, monkeypatch):
+    assert client.get("/auth/config").json() == {"allow_registration": True}
+    monkeypatch.setattr(get_settings(), "allow_registration", False)
+    assert client.get("/auth/config").json() == {"allow_registration": False}

@@ -35,6 +35,11 @@ class ConflictError(AppError):
     default_code = "conflict"
 
 
+class RateLimitError(AppError):
+    status_code = 429
+    default_code = "rate_limited"
+
+
 class ExternalServiceError(AppError):
     """An external dependency (OpenAI, OCR, LibreOffice) failed."""
 

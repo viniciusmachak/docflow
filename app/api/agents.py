@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, status
 from app.api.common import PaginationParams
 from app.core.deps import CurrentUser, DbSession
 from app.schemas.agent import AgentApprovalRequest, AgentExecuteRequest, AgentTaskResponse
+from app.services import quota
 from app.services.agents import service as agent_service
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -15,6 +16,7 @@ def execute(
     body: AgentExecuteRequest, user: CurrentUser, db: DbSession, background: BackgroundTasks
 ):
     """Start an agent workflow. Poll GET /agents/tasks/{id} for progress."""
+    quota.check_ai_quota(db, user)
     task = agent_service.create_task(db, user, body.request, body.document_ids)
     background.add_task(agent_service.run_task, task.id)
     return task

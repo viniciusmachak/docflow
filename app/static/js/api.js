@@ -124,6 +124,7 @@ export const api = {
   login: (email, password) =>
     json("/auth/login", { method: "POST", form: new URLSearchParams({ username: email, password }) }),
   me: () => json("/auth/me"),
+  authConfig: () => json("/auth/config"),
 
   listDocuments: () => json("/documents?limit=100"),
   getDocument: (id) => json(`/documents/${id}`),
