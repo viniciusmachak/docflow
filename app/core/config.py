@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     secret_key: str = Field(default="change-me", min_length=8)
     access_token_expire_minutes: int = 60
     allow_registration: bool = True
+    # Email of an existing non-admin account that visitors can enter with one click
+    # ("Continue as guest"). Empty disables the guest login.
+    demo_email: str = ""
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

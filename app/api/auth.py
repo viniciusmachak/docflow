@@ -13,8 +13,18 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/config")
 def auth_config():
-    """Public settings the login screen needs, e.g. whether to show the sign-up tab."""
-    return {"allow_registration": get_settings().allow_registration}
+    """Public settings the login screen needs: whether to show sign-up and guest login."""
+    settings = get_settings()
+    return {
+        "allow_registration": settings.allow_registration,
+        "demo_login": bool(settings.demo_email),
+    }
+
+
+@router.post("/demo", response_model=TokenResponse)
+def demo_login(db: DbSession):
+    """Sign in as the shared demo account (DEMO_EMAIL). 404 when guest access is off."""
+    return TokenResponse(access_token=auth_service.demo_login(db))
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

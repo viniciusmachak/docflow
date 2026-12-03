@@ -78,7 +78,8 @@ def test_zero_disables_limit_and_admins_are_exempt(
     assert client.post(url, headers=auth_headers).status_code == 200
 
 
-def test_auth_config_reports_registration(client, monkeypatch):
-    assert client.get("/auth/config").json() == {"allow_registration": True}
+def test_auth_config_reports_registration_and_guest_login(client, monkeypatch):
+    assert client.get("/auth/config").json() == {"allow_registration": True, "demo_login": False}
     monkeypatch.setattr(get_settings(), "allow_registration", False)
-    assert client.get("/auth/config").json() == {"allow_registration": False}
+    monkeypatch.setattr(get_settings(), "demo_email", "demo@example.com")
+    assert client.get("/auth/config").json() == {"allow_registration": False, "demo_login": True}

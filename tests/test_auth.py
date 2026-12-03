@@ -1,4 +1,7 @@
 from app.core.config import get_settings
+from app.core.database import SessionLocal
+from app.models import User
+from tests.conftest import register_and_login
 
 
 def test_health(client):
@@ -46,6 +49,34 @@ def test_registration_can_be_disabled(client, monkeypatch):
         "/auth/register", json={"email": "new@example.com", "password": "password123"}
     )
     assert response.status_code == 403
+
+
+def test_demo_login_signs_in_as_demo_account(client, monkeypatch):
+    register_and_login(client, "demo@example.com")
+    monkeypatch.setattr(get_settings(), "demo_email", "demo@example.com")
+
+    response = client.post("/auth/demo")
+    assert response.status_code == 200
+    headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
+    assert client.get("/auth/me", headers=headers).json()["email"] == "demo@example.com"
+
+
+def test_demo_login_is_off_without_demo_email(client):
+    response = client.post("/auth/demo")
+    assert response.status_code == 404
+    assert response.json()["code"] == "demo_disabled"
+
+
+def test_demo_login_refuses_missing_or_admin_account(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "demo_email", "missing@example.com")
+    assert client.post("/auth/demo").status_code == 404
+
+    register_and_login(client, "boss@example.com")
+    with SessionLocal() as db:
+        db.query(User).filter_by(email="boss@example.com").one().role = "admin"
+        db.commit()
+    monkeypatch.setattr(get_settings(), "demo_email", "boss@example.com")
+    assert client.post("/auth/demo").status_code == 404
 
 
 def test_frontend_is_served(client):
