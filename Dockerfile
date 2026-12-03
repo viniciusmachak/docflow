@@ -21,9 +21,11 @@ COPY . .
 RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p /app/storage \
     && chown -R appuser:appuser /app/storage
-USER appuser
 
+# Starts as root only to fix ownership of mounted storage, then drops to appuser
+# (see scripts/docker-entrypoint.sh).
 ENV HOME=/home/appuser
 EXPOSE 8000
 
+ENTRYPOINT ["sh", "/app/scripts/docker-entrypoint.sh"]
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]

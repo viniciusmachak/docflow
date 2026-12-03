@@ -173,7 +173,7 @@ cp .env.example .env    # ENVIRONMENT=production, strong SECRET_KEY and POSTGRES
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-- **Server:** the API image runs migrations on start, then uvicorn as a non-root user. Files are kept in the `storage` volume, which is not publicly served.
+- **Server:** the API image runs migrations on start, then uvicorn as a non-root user. Files are kept in the `storage` volume, which is not publicly served. The container starts as root only long enough for `scripts/docker-entrypoint.sh` to give `appuser` ownership of the storage directory, so disks mounted as root (for example on Render) stay writable.
 - **Backups:** the `backup` service writes a daily `pg_dump` to `./backups` and keeps the last 7 days (`BACKUP_RETENTION_DAYS`).
 - **Logs:** written to stdout as JSON, with a request id on each line (`X-Request-ID`).
 - **HTTPS:** put a reverse proxy in front of the API to handle TLS (for example Caddy, Nginx or your platform's load balancer).
