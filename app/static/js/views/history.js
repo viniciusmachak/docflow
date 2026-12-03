@@ -1,12 +1,12 @@
 import { api } from "../api.js";
 import { LANGUAGES, t } from "../i18n.js";
 import {
-  emptyState, errorState, formatDate, h, icon, listFilters, styleName, templateTitle,
+  emptyState, errorState, formatDate, h, icon, listFilters, skeleton, styleName, templateTitle,
   templateVisual, toast, unique,
 } from "../ui.js";
 
 export async function renderHistory(view) {
-  const card = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
+  const card = h("div", { class: "card" }, skeleton());
   view.append(
     h("div", { class: "page-header" },
       h("div", {},

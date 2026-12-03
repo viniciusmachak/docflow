@@ -16,6 +16,10 @@ const messages = {
       shortPassword: "A senha deve ter pelo menos 8 caracteres.",
       logout: "Sair",
       sessionExpired: "Sua sessão expirou. Entre novamente.",
+      or: "ou",
+      orAccount: "ou entre com sua conta",
+      guest: "Entrar como visitante",
+      guestHint: "Conta de demonstração compartilhada, com dados fictícios.",
     },
     nav: {
       label: "Principal",
@@ -23,7 +27,8 @@ const messages = {
       generate: "Gerar documento",
       agents: "Agentes",
       history: "Histórico",
-      language: "Idioma",
+      language: "Idioma (PT / EN)",
+      darkMode: "Modo escuro",
     },
     common: {
       loading: "Carregando…",
@@ -364,6 +369,7 @@ const messages = {
       ai_not_configured: "A IA não está configurada no servidor (falta a chave da OpenAI).",
       ai_unavailable: "O serviço de IA está indisponível no momento. Tente novamente em instantes.",
       ai_rate_limited: "Você atingiu o limite de uso da IA por hora. Tente novamente mais tarde.",
+      demo_disabled: "O acesso de visitante não está disponível no momento.",
       ai_refused: "A IA não conseguiu processar este documento.",
       pdf_unavailable: "A conversão para PDF não está disponível no servidor. Gere em DOCX.",
       pdf_failed: "Não foi possível converter o documento para PDF. Tente gerar em DOCX.",
@@ -389,6 +395,10 @@ const messages = {
       shortPassword: "The password must have at least 8 characters.",
       logout: "Sign out",
       sessionExpired: "Your session has expired. Please sign in again.",
+      or: "or",
+      orAccount: "or sign in with your account",
+      guest: "Continue as guest",
+      guestHint: "Shared demo account with sample data.",
     },
     nav: {
       label: "Main",
@@ -396,7 +406,8 @@ const messages = {
       generate: "Generate document",
       agents: "Agents",
       history: "History",
-      language: "Language",
+      language: "Language (PT / EN)",
+      darkMode: "Dark mode",
     },
     common: {
       loading: "Loading…",
@@ -735,6 +746,7 @@ const messages = {
       ocr_unavailable: "Text recognition (OCR) is not available on the server.",
       ocr_failed: "The text in the image could not be read.",
       ai_rate_limited: "You have reached the hourly AI usage limit. Please try again later.",
+      demo_disabled: "Guest access is not available right now.",
       ai_not_configured: "AI is not configured on the server (the OpenAI key is missing).",
       ai_unavailable: "The AI service is unavailable right now. Please try again shortly.",
       ai_refused: "The AI could not process this document.",
@@ -798,7 +810,5 @@ export function applyStaticTranslations(root = document) {
   root.querySelectorAll("[data-i18n-aria]").forEach((el) => {
     el.setAttribute("aria-label", t(el.dataset.i18nAria));
   });
-  root.querySelectorAll("[data-lang]").forEach((el) => {
-    el.setAttribute("aria-pressed", String(el.dataset.lang === current));
-  });
+  root.querySelectorAll("[data-lang-radio]").forEach((el) => { el.checked = el.value === current; });
 }

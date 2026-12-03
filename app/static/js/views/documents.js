@@ -2,7 +2,7 @@ import { api } from "../api.js";
 import { t } from "../i18n.js";
 import {
   FieldError, confirmDialog, listFilters, unique, documentTypeLabel, emptyState, errorState, fieldLabel, formField,
-  formatDate, formatSize, h, icon, illustration, showFieldErrors, statusBadge, toast, withBusy,
+  formatDate, formatSize, h, icon, illustration, showFieldErrors, skeleton, statusBadge, toast, withBusy,
 } from "../ui.js";
 
 const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.tif,.tiff";
@@ -11,7 +11,7 @@ const MAX_UPLOAD_MB = 10;
 // ---------- List ----------
 
 export async function renderDocuments(view) {
-  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
+  const listCard = h("div", { class: "card" }, skeleton());
 
   view.append(
     h("div", { class: "page-header" },

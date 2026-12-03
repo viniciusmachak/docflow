@@ -2,7 +2,7 @@ import { api } from "../api.js";
 import { schemaField } from "../form-fields.js";
 import { LANGUAGES, getLanguage, has, t } from "../i18n.js";
 import {
-  FieldError, documentTypeLabel, emptyState, errorState, h, icon, illustration, showFieldErrors,
+  FieldError, documentTypeLabel, emptyState, errorState, h, icon, illustration, loader, showFieldErrors,
   styleName, templateDescription, templateTitle, templateVisual, toast, withBusy,
 } from "../ui.js";
 
@@ -207,8 +207,9 @@ function templateForm(template, extractedDocuments) {
         return;
       }
 
-      resultArea.replaceChildren(h("div", { class: "card" }, emptyState(
-        icon("printer", 56), t("generate.generatingTitle"), t("generate.generatingText"))));
+      resultArea.replaceChildren(h("div", { class: "card" }, loader(null),
+        h("div", { class: "state", style: "padding-top: 0" },
+          h("h3", {}, t("generate.generatingTitle")), h("p", {}, t("generate.generatingText")))));
       resultArea.scrollIntoView({ behavior: "smooth", block: "nearest" });
       await withBusy(submit, t("generate.generating"), async () => {
         try {

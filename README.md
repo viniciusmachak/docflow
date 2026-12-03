@@ -59,6 +59,10 @@ Switch the language with the PT/EN buttons on the login card or in the sidebar. 
 
 Error responses include a stable `code` (for example `file_too_large` or `validation_error`) and, for invalid forms, a list of `errors` with the field and error type. The web app turns these into friendly messages in the chosen language and highlights the affected fields. Destructive actions ask for confirmation in a custom dialog.
 
+The interface has light and dark themes. A switch on the login card and in the sidebar changes the theme; the choice is saved, and on the first visit it follows the system setting. The login card flips between "Sign in" and "Create account"; the flip switch is hidden when registration is off.
+
+Several UI pieces are adapted from [Uiverse.io](https://uiverse.io) components (MIT License), credited in comments next to the code: buttons (ShrinilDhorda), inputs (anniekoop), cards (adamgiebl), the sun/moon theme switch (RiccardoRapelli), the PT/EN pixel radios (xbeat_5120), the login flip card (andrew-demchenk0), the typewriter loader (Nawsome), the login background (SelfMadeSystem) and the social links (wilsondesouza, PriyanshuGupta28).
+
 The login token is stored in `localStorage`. User data is always inserted into the page as text, never as HTML. Colors are defined as CSS variables at the top of `app/static/css/styles.css`. Images live in `app/static/images/`. Monochrome icons are recolored with the accent color through a CSS mask.
 
 ## Configuration
@@ -71,6 +75,7 @@ All settings come from environment variables. See `.env.example` for the full li
 | `SECRET_KEY` | JWT signing key (required in production) | `change-me` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime | `60` |
 | `ALLOW_REGISTRATION` | Allow public sign-up | `true` |
+| `DEMO_EMAIL` | Email of an existing non-admin account. When set, the login screen shows "Continue as guest", which signs visitors in to it without a password. Empty turns it off | — |
 | `OPENAI_API_KEY` | OpenAI key | — |
 | `OPENAI_MODEL` | Model for extraction and agents | `gpt-4o-mini` |
 | `OPENAI_TIMEOUT_SECONDS` / `OPENAI_MAX_RETRIES` | Timeout and retry settings for LLM calls | `60` / `2` |
@@ -82,7 +87,7 @@ All settings come from environment variables. See `.env.example` for the full li
 
 ## API
 
-Every endpoint except `/health`, `/auth/config`, `/auth/register` and `/auth/login` needs `Authorization: Bearer <token>`. Users can only see their own documents and tasks; admins can see everything. Interactive docs are at `/docs`.
+Every endpoint except `/health`, `/auth/config`, `/auth/register`, `/auth/login` and `/auth/demo` needs `Authorization: Bearer <token>`. Users can only see their own documents and tasks; admins can see everything. Interactive docs are at `/docs`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -90,7 +95,8 @@ Every endpoint except `/health`, `/auth/config`, `/auth/register` and `/auth/log
 | POST | `/auth/register` | Create a user `{email, password}` |
 | POST | `/auth/login` | OAuth2 form (`username`, `password`) → JWT |
 | GET | `/auth/me` | Current user |
-| GET | `/auth/config` | Public login settings (`allow_registration`); the web app hides the sign-up tab when it is `false` |
+| GET | `/auth/config` | Public login settings: `allow_registration` (hides the sign-up tab when `false`) and `demo_login` (shows the guest button) |
+| POST | `/auth/demo` | JWT for the `DEMO_EMAIL` account; 404 `demo_disabled` when unset, missing or an admin |
 | POST | `/documents/upload` | Upload a file (multipart field `file`) |
 | GET | `/documents` | List documents (`limit`, `offset`) |
 | GET | `/documents/{id}` | Document metadata |

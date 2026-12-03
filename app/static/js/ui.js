@@ -39,6 +39,32 @@ export function illustration(name, size = 96) {
   });
 }
 
+/**
+ * Animated typewriter loader with an optional caption.
+ * From Uiverse.io by Nawsome - https://uiverse.io/Nawsome/kind-mole-87
+ * MIT License, Copyright (c) Nawsome
+ */
+export function loader(caption = t("common.loading")) {
+  return h("div", { class: "loader-state", role: "status" },
+    h("div", { class: "typewriter", "aria-hidden": "true" },
+      h("div", { class: "slide" }, h("i")),
+      h("div", { class: "paper" }),
+      h("div", { class: "keyboard" }),
+    ),
+    caption && h("span", {}, caption),
+  );
+}
+
+/** Placeholder rows shaped like a table, for lists that load in under a second. */
+export function skeleton(rows = 4) {
+  return h("div", { class: "skeleton", role: "status", "aria-label": t("common.loading") },
+    h("div", { class: "skeleton-bar title" }),
+    Array.from({ length: rows }, () => h("div", { class: "skeleton-row" },
+      h("div", { class: "skeleton-bar" }), h("div", { class: "skeleton-bar" }),
+      h("div", { class: "skeleton-bar" }), h("div", { class: "skeleton-bar" }))),
+  );
+}
+
 export function emptyState(visual, title, text, ...actions) {
   return h("div", { class: "state" }, visual, h("h3", {}, title), text && h("p", {}, text), ...actions);
 }

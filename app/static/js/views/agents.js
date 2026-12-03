@@ -2,7 +2,7 @@ import { api } from "../api.js";
 import { LANGUAGES, has, t } from "../i18n.js";
 import {
   confirmDialog, documentTypeLabel, emptyState, errorState, fieldLabel, formatDate, h, icon,
-  illustration, statusBadge, styleName, templateTitle, toast, withBusy,
+  illustration, loader, skeleton, statusBadge, styleName, templateTitle, toast, withBusy,
 } from "../ui.js";
 import { generatedResult } from "./generate.js";
 
@@ -15,7 +15,7 @@ const errorText = (code, fallback) =>
 // ---------- List + new task ----------
 
 export async function renderAgents(view) {
-  const listCard = h("div", { class: "card" }, h("div", { class: "state" }, t("common.loading")));
+  const listCard = h("div", { class: "card" }, skeleton());
   const newTaskCard = h("div", { class: "card" });
 
   view.append(
@@ -191,10 +191,9 @@ function statusPanel(task, reload) {
   switch (task.status) {
     case "pending":
     case "running":
-      return h("div", { class: "result-banner neutral" },
-        h("span", { style: "color: var(--accent)" }, icon("process", 40, "spin")),
-        h("div", {}, h("strong", {}, t("agents.working")),
-          h("p", { class: "small" }, t("agents.autoRefresh"))));
+      return h("div", { class: "card" }, loader(null),
+        h("div", { style: "text-align: center" }, h("strong", {}, t("agents.working")),
+          h("p", { class: "small muted" }, t("agents.autoRefresh"))));
     case "awaiting_approval":
       return approvalPanel(task, reload);
     case "completed":

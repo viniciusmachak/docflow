@@ -65,56 +65,92 @@ function showLogin() {
   cleanup = null;
   appView.hidden = true;
   loginView.hidden = false;
-  document.getElementById("auth-email").focus();
+  currentForm().email.focus();
 }
 
-// ---------- Login / sign-up ----------
-let mode = "login";
-const tabLogin = document.getElementById("tab-login");
-const tabRegister = document.getElementById("tab-register");
-const submit = document.getElementById("auth-submit");
+// ---------- Login / sign-up (flip card) ----------
+const flipToggle = document.getElementById("auth-flip");
+const flipSwitch = document.getElementById("auth-switch");
+const frontFace = document.querySelector(".auth-flip__front");
+const backFace = document.querySelector(".auth-flip__back");
 const errorBox = document.getElementById("auth-error");
-const emailInput = document.getElementById("auth-email");
-const passwordInput = document.getElementById("auth-password");
+const forms = {
+  login: {
+    form: document.getElementById("login-form"),
+    email: document.getElementById("login-email"),
+    password: document.getElementById("login-password"),
+  },
+  register: {
+    form: document.getElementById("register-form"),
+    email: document.getElementById("register-email"),
+    password: document.getElementById("register-password"),
+  },
+};
+let mode = "login";
+const currentForm = () => forms[mode];
 
 function setMode(next) {
   mode = next;
-  tabLogin.setAttribute("aria-selected", String(mode === "login"));
-  tabRegister.setAttribute("aria-selected", String(mode === "register"));
-  submit.textContent = t(mode === "login" ? "auth.login" : "auth.register");
-  passwordInput.autocomplete = mode === "login" ? "current-password" : "new-password";
-  document.getElementById("password-hint").hidden = mode === "login";
+  flipToggle.checked = mode === "register";
+  // Only the visible face can be focused or read by screen readers.
+  frontFace.inert = mode !== "login";
+  backFace.inert = mode !== "register";
   clearAuthError();
 }
-tabLogin.addEventListener("click", () => setMode("login"));
-tabRegister.addEventListener("click", () => setMode("register"));
+flipToggle.addEventListener("change", () => {
+  setMode(flipToggle.checked ? "register" : "login");
+  // Wait for the flip to finish before moving focus to the new face.
+  setTimeout(() => currentForm().email.focus({ preventScroll: true }), 400);
+});
 
-document.getElementById("auth-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const email = emailInput.value.trim();
-  const password = passwordInput.value;
+for (const [formMode, fields] of Object.entries(forms)) {
+  fields.form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = fields.email.value.trim();
+    const password = fields.password.value;
+    const button = fields.form.querySelector("button[type=submit]");
+    clearAuthError();
+
+    if (!email || !password) return showAuthError(t("auth.missingFields"), !email ? fields.email : fields.password);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showAuthError(t("auth.invalidEmail"), fields.email);
+    if (formMode === "register" && password.length < 8) {
+      return showAuthError(t("auth.shortPassword"), fields.password);
+    }
+
+    button.disabled = true;
+    try {
+      if (formMode === "register") await api.register(email, password);
+      const { access_token } = await api.login(email, password);
+      await enterApp(access_token);
+    } catch (error) {
+      showAuthError(error.message, error.code === "email_taken" ? fields.email : null);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+const demoBox = document.getElementById("demo-login");
+const demoSubmit = document.getElementById("demo-submit");
+demoSubmit.addEventListener("click", async () => {
   clearAuthError();
-
-  if (!email || !password) return showAuthError(t("auth.missingFields"), !email ? emailInput : passwordInput);
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showAuthError(t("auth.invalidEmail"), emailInput);
-  if (mode === "register" && password.length < 8) {
-    return showAuthError(t("auth.shortPassword"), passwordInput);
-  }
-
-  submit.disabled = true;
+  demoSubmit.disabled = true;
   try {
-    if (mode === "register") await api.register(email, password);
-    const { access_token } = await api.login(email, password);
-    auth.token = access_token;
-    passwordInput.value = "";
-    if (!location.hash) location.hash = "#/documentos";
-    await showApp();
+    const { access_token } = await api.demoLogin();
+    await enterApp(access_token);
   } catch (error) {
-    showAuthError(error.message, error.code === "email_taken" ? emailInput : null);
+    showAuthError(error.message);
   } finally {
-    submit.disabled = false;
+    demoSubmit.disabled = false;
   }
 });
+
+async function enterApp(token) {
+  auth.token = token;
+  Object.values(forms).forEach((fields) => { fields.password.value = ""; });
+  if (!location.hash) location.hash = "#/documentos";
+  await showApp();
+}
 
 function showAuthError(message, input = null) {
   errorBox.textContent = message;
@@ -127,8 +163,10 @@ function showAuthError(message, input = null) {
 
 function clearAuthError() {
   errorBox.hidden = true;
-  emailInput.classList.remove("invalid");
-  passwordInput.classList.remove("invalid");
+  Object.values(forms).forEach((fields) => {
+    fields.email.classList.remove("invalid");
+    fields.password.classList.remove("invalid");
+  });
 }
 
 document.getElementById("logout").addEventListener("click", () => {
@@ -141,24 +179,39 @@ setUnauthorizedHandler(() => {
   showLogin();
 });
 
-// ---------- Language ----------
-document.querySelectorAll("[data-lang]").forEach((button) => {
-  button.addEventListener("click", () => setLanguage(button.dataset.lang));
+// ---------- Language (PT / EN radios; i18n keeps every group in sync) ----------
+document.querySelectorAll("[data-lang-radio]").forEach((input) => {
+  input.addEventListener("change", () => { if (input.checked) setLanguage(input.value); });
 });
 onLanguageChange(() => {
-  setMode(mode);
   if (!appView.hidden) route(); // re-render the current screen in the new language
 });
 
+// ---------- Theme (switch: checked = dark). Initial theme is set in index.html. ----------
+const THEME_KEY = "docflow_theme";
+function applyTheme(dark) {
+  if (dark) document.documentElement.dataset.theme = "dark";
+  else delete document.documentElement.dataset.theme;
+  document.querySelectorAll("[data-theme-toggle]").forEach((input) => { input.checked = dark; });
+}
+document.querySelectorAll("[data-theme-toggle]").forEach((input) => {
+  input.addEventListener("change", () => {
+    applyTheme(input.checked);
+    try { localStorage.setItem(THEME_KEY, input.checked ? "dark" : "light"); } catch { /* storage blocked */ }
+  });
+});
+applyTheme(document.documentElement.dataset.theme === "dark");
+
 window.addEventListener("hashchange", () => { if (auth.token) route(); });
 
-// Hide the sign-up tab when the server has registration turned off.
+// Hide the sign-up switch when registration is off; show guest login when the server allows it.
 async function applyAuthConfig() {
   try {
-    const { allow_registration } = await api.authConfig();
-    document.querySelector("#login-view .tabs").hidden = !allow_registration;
+    const { allow_registration, demo_login } = await api.authConfig();
+    flipSwitch.hidden = !allow_registration;
+    demoBox.hidden = !demo_login;
     if (!allow_registration && mode === "register") setMode("login");
-  } catch { /* keep the tabs; the server still rejects sign-ups if disabled */ }
+  } catch { /* keep the switch; the server still rejects sign-ups if disabled */ }
 }
 
 applyStaticTranslations();
