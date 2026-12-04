@@ -151,6 +151,7 @@ export const api = {
     json("/agents/execute", { method: "POST", json: { request, document_ids: documentIds } }),
   listTasks: () => json("/agents/tasks?limit=100"),
   getTask: (id) => json(`/agents/tasks/${id}`),
+  deleteTask: (id) => json(`/agents/tasks/${id}`, { method: "DELETE" }),
   reviewTask: (id, approved, comment) =>
     json(`/agents/tasks/${id}/approve`, { method: "POST", json: { approved, comment } }),
 

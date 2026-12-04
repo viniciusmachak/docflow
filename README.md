@@ -203,6 +203,7 @@ Interactive docs are at `/docs`. Every endpoint needs `Authorization: Bearer <to
 | POST | `/agents/execute` | Start a workflow `{request, document_ids}`; returns 202 |
 | GET | `/agents/tasks[/{id}]` | Tasks, steps and pending action |
 | POST | `/agents/tasks/{id}/approve` | `{approved, comment?}`; approving runs the pending action |
+| DELETE | `/agents/tasks/{id}` | Deletes the task and the documents it generated; 409 while it runs |
 
 Errors return a stable `code` (for example `file_too_large`) and, for invalid data, a list of `errors` by field.
 

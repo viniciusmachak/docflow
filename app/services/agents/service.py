@@ -1,11 +1,12 @@
 import logging
 import uuid
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import database
+from app.core import database, storage
 from app.core.errors import AppError, ConflictError, ExternalServiceError, NotFoundError
-from app.models import AgentTask, User
+from app.models import AgentTask, GeneratedDocument, User
 from app.repositories import users as user_repo
 from app.repositories.scoping import get_owned, list_owned
 from app.services import documents
@@ -81,6 +82,25 @@ def get_task(db: Session, user: User, task_id: uuid.UUID) -> AgentTask:
 
 def list_tasks(db: Session, user: User, limit: int, offset: int) -> list[AgentTask]:
     return list_owned(db, AgentTask, user, limit, offset)
+
+
+def delete_task(db: Session, user: User, task_id: uuid.UUID) -> None:
+    """Delete a task's history, with the documents it generated (they hold the extracted data)."""
+    task = get_task(db, user, task_id)
+    if task.status in ("pending", "running"):
+        # The background worker still holds this row; deleting it now would race with it.
+        raise ConflictError("Task is still running", code="task_still_running")
+    generated = list(
+        db.scalars(select(GeneratedDocument).where(GeneratedDocument.agent_task_id == task.id))
+    )
+    paths = [document.storage_path for document in generated]
+    for document in generated:
+        db.delete(document)
+    db.flush()  # no ORM relationship orders these deletes, so remove the referencing rows first
+    db.delete(task)
+    db.commit()
+    for path in paths:  # after the commit, so a failed commit never leaves rows without files
+        storage.delete_file(path)
 
 
 def review_task(

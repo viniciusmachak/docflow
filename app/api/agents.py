@@ -36,3 +36,9 @@ def get_task(task_id: uuid.UUID, user: CurrentUser, db: DbSession):
 def approve(task_id: uuid.UUID, body: AgentApprovalRequest, user: CurrentUser, db: DbSession):
     """Approve (executes the pending action) or reject the action proposed by the agent."""
     return agent_service.review_task(db, user, task_id, body.approved, body.comment)
+
+
+@router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(task_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Delete the task and the documents it generated. 409 while the task is still running."""
+    agent_service.delete_task(db, user, task_id)

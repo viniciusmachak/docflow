@@ -129,11 +129,13 @@ async function loadTasks(card) {
     h("table", {},
       h("thead", {}, h("tr", {},
         h("th", {}, t("agents.colRequest")), h("th", {}, t("agents.colStatus")),
-        h("th", {}, t("agents.colCreated")))),
+        h("th", {}, t("agents.colCreated")), h("th", { "aria-label": t("common.actions") }))),
       h("tbody", {}, tasks.map((task) => h("tr", {},
         h("td", {}, h("a", { class: "filename", href: `#/agentes/${task.id}` }, truncate(task.request, 110))),
         h("td", {}, statusBadge(task.status)),
         h("td", { class: "small muted" }, formatDate(task.created_at)),
+        h("td", {}, !ACTIVE.has(task.status) && h("div", { class: "actions" },
+          deleteButton(task, () => loadTasks(card)))),
       ))),
     ),
   ));
@@ -175,6 +177,7 @@ function taskView(task, reload) {
         h("h1", {}, t("agents.taskTitle")),
         h("p", {}, formatDate(task.created_at), " ", statusBadge(task.status)),
       ),
+      !ACTIVE.has(task.status) && deleteButton(task, () => { location.hash = "#/agentes"; }),
     ),
     h("div", { class: "card" }, h("h3", {}, t("agents.requestLabel")), h("p", { style: "margin: 0" }, task.request)),
     statusPanel(task, reload),
@@ -317,6 +320,28 @@ function stepItem(step) {
       h("pre", {}, JSON.stringify({ arguments: step.arguments, result: step.result }, null, 2)),
     ),
   );
+}
+
+function deleteButton(task, onDeleted) {
+  return h("button", {
+    class: "btn btn-danger btn-sm", type: "button",
+    onClick: async () => {
+      const confirmed = await confirmDialog({
+        title: t("agents.deleteTitle"),
+        message: t("agents.deleteText"),
+        confirmLabel: t("common.delete"),
+        danger: true,
+      });
+      if (!confirmed) return;
+      try {
+        await api.deleteTask(task.id);
+        toast(t("agents.deleted"), "success");
+        onDeleted();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    },
+  }, t("common.delete"));
 }
 
 function truncate(text, max) {

@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 
 from app.services import llm
@@ -182,3 +184,52 @@ def test_tasks_are_private(client, auth_headers, other_headers, uploaded_invoice
         f"/agents/tasks/{task['id']}/approve", json={"approved": True}, headers=other_headers
     )
     assert response.status_code == 404
+    assert client.delete(f"/agents/tasks/{task['id']}", headers=other_headers).status_code == 404
+
+
+def test_delete_task_removes_history_and_generated_documents(
+    client, auth_headers, uploaded_invoice, monkeypatch
+):
+    from app.core import storage
+
+    document_id = uploaded_invoice["id"]
+    monkeypatch.setattr(llm, "chat_with_tools", invoice_to_report_script(document_id))
+    task = execute(client, auth_headers, document_id)
+    client.post(
+        f"/agents/tasks/{task['id']}/approve", json={"approved": True}, headers=auth_headers
+    )
+    generated = client.get("/documents/generated", headers=auth_headers).json()
+    path = storage.resolve_path(_storage_path(generated[0]["id"]))
+    assert path.exists()
+
+    assert client.delete(f"/agents/tasks/{task['id']}", headers=auth_headers).status_code == 204
+
+    assert client.get(f"/agents/tasks/{task['id']}", headers=auth_headers).status_code == 404
+    assert client.get("/agents/tasks", headers=auth_headers).json() == []
+    assert client.get("/documents/generated", headers=auth_headers).json() == []
+    assert not path.exists()
+    # The uploaded document itself is kept: it has its own delete.
+    assert client.get(f"/documents/{document_id}", headers=auth_headers).status_code == 200
+
+
+def test_running_task_cannot_be_deleted(client, auth_headers, uploaded_invoice, monkeypatch):
+    from app.core import database
+    from app.models import AgentTask
+
+    monkeypatch.setattr(llm, "chat_with_tools", scripted_chat([final_answer("Hi")]))
+    task = execute(client, auth_headers, uploaded_invoice["id"])
+    with database.SessionLocal() as db:
+        db.get(AgentTask, uuid.UUID(task["id"])).status = "running"
+        db.commit()
+
+    response = client.delete(f"/agents/tasks/{task['id']}", headers=auth_headers)
+    assert response.status_code == 409
+    assert response.json()["code"] == "task_still_running"
+
+
+def _storage_path(generated_id: str) -> str:
+    from app.core import database
+    from app.models import GeneratedDocument
+
+    with database.SessionLocal() as db:
+        return db.get(GeneratedDocument, uuid.UUID(generated_id)).storage_path
