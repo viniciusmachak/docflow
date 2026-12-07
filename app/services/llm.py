@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ExternalServiceError
 from app.models import AIUsage
+from app.services import quota
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ def _call(db: Session, user_id: uuid.UUID | None, operation: str, request: Any) 
     client = get_client()
     model = get_settings().openai_model
     usage = AIUsage(user_id=user_id, operation=operation, model=model)
+    quota.reserve_ai_call(db, usage)  # raises RateLimitError before anything is sent
     started = time.monotonic()
     try:
         response = request(client, model)
@@ -92,5 +94,4 @@ def _call(db: Session, user_id: uuid.UUID | None, operation: str, request: Any) 
         ) from exc
     finally:
         usage.latency_ms = int((time.monotonic() - started) * 1000)
-        db.add(usage)
         db.commit()

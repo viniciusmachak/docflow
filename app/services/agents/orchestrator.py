@@ -5,7 +5,7 @@ import logging
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.errors import AppError
+from app.core.errors import AppError, RateLimitError
 from app.models.base import utcnow
 from app.services import llm
 from app.services.agents.tools import TOOLS, ToolContext
@@ -74,6 +74,8 @@ def _handle_tool_call(ctx: ToolContext, call: Any, messages: list[dict[str, Any]
             _record(ctx, name, arguments, {"status": "awaiting_approval"})
             return True
         result = tool.handler(ctx, **arguments)
+    except RateLimitError:
+        raise  # out of AI quota: end the task instead of asking the model to work around it
     except (AppError, json.JSONDecodeError, TypeError) as exc:
         message = exc.message if isinstance(exc, AppError) else f"Invalid arguments: {exc}"
         result = {"error": message}

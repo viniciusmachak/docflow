@@ -1,4 +1,5 @@
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,7 +8,7 @@ from app.core.database import SessionLocal
 from app.models import AIUsage, User
 from app.models.base import utcnow
 from app.services import llm
-from tests.fakes import fake_parse_structured
+from tests.fakes import fake_parse_structured, tool_call
 
 
 @pytest.fixture
@@ -100,3 +101,37 @@ def test_guests_share_one_ai_pool(client, monkeypatch):
     body = {"request": "anything", "document_ids": []}
     response = client.post("/agents/execute", json=body, headers=fresh)
     assert response.status_code == 429
+
+
+class EndlessAgentClient:
+    """Fake OpenAI client whose agent never finishes: every reply asks for another tool."""
+
+    def __init__(self, document_id: str):
+        self.calls = 0
+        self.document_id = document_id
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        self.calls += 1
+        arguments = {"document_id": self.document_id}
+        message = tool_call(f"c{self.calls}", "get_document_info", arguments)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
+
+
+def test_limit_applies_to_each_call_inside_an_agent_run(
+    client, auth_headers, uploaded_invoice, monkeypatch
+):
+    fake = EndlessAgentClient(uploaded_invoice["id"])
+    monkeypatch.setattr(llm, "get_client", lambda: fake)
+    monkeypatch.setattr(get_settings(), "ai_calls_per_hour", 3)
+
+    body = {"request": "loop", "document_ids": [uploaded_invoice["id"]]}
+    task = client.post("/agents/execute", json=body, headers=auth_headers).json()
+    task = client.get(f"/agents/tasks/{task['id']}", headers=auth_headers).json()
+
+    assert fake.calls == 3  # the 4th call is refused before it reaches OpenAI
+    assert task["status"] == "failed"
+    assert task["error_code"] == "ai_rate_limited"
+    assert task["attempts"] == 1  # quota errors are not retried
+    with SessionLocal() as db:
+        assert db.query(AIUsage).count() == 3  # refused calls do not use up the quota
