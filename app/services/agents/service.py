@@ -1,7 +1,7 @@
 import logging
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import database, storage
@@ -71,6 +71,25 @@ def _execute_with_retries(db: Session, task: AgentTask, user: User) -> None:
             break
     task.status = "failed"
     db.commit()
+
+
+def fail_interrupted_tasks(db: Session) -> int:
+    """Mark tasks left pending or running by a previous process as failed.
+
+    Tasks run in-process, so a restart or deploy kills them without a trace. Call once at
+    startup, before this process starts any task: whatever is still active is orphaned.
+    """
+    result = db.execute(
+        update(AgentTask)
+        .where(AgentTask.status.in_(("pending", "running")))
+        .values(
+            status="failed",
+            error="The server restarted while the task was running",
+            error_code="task_interrupted",
+        )
+    )
+    db.commit()
+    return result.rowcount
 
 
 def get_task(db: Session, user: User, task_id: uuid.UUID) -> AgentTask:

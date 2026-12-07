@@ -1,7 +1,11 @@
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.database import SessionLocal
+from app.main import app
+from app.models import AgentTask
 from app.services import llm
 from tests.fakes import fake_parse_structured, final_answer, scripted_chat, tool_call
 
@@ -233,3 +237,29 @@ def _storage_path(generated_id: str) -> str:
 
     with database.SessionLocal() as db:
         return db.get(GeneratedDocument, uuid.UUID(generated_id)).storage_path
+
+
+def test_tasks_interrupted_by_a_restart_are_marked_failed(
+    client, auth_headers, uploaded_invoice, monkeypatch
+):
+    monkeypatch.setattr(llm, "chat_with_tools", scripted_chat([final_answer("Hi")]))
+    done = execute(client, auth_headers, uploaded_invoice["id"])
+    with SessionLocal() as db:
+        owner_id = db.get(AgentTask, uuid.UUID(done["id"])).owner_id
+        stuck = [
+            AgentTask(owner_id=owner_id, request="r", status=status, steps=[])
+            for status in ("pending", "running")
+        ]
+        db.add_all(stuck)
+        db.commit()
+        stuck_ids = [str(task.id) for task in stuck]
+
+    with TestClient(app):  # runs the startup hook, as a container restart would
+        pass
+
+    for task_id in stuck_ids:
+        task = client.get(f"/agents/tasks/{task_id}", headers=auth_headers).json()
+        assert task["status"] == "failed"
+        assert task["error_code"] == "task_interrupted"
+    finished = client.get(f"/agents/tasks/{done['id']}", headers=auth_headers).json()
+    assert finished["status"] == "completed"

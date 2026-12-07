@@ -1,6 +1,7 @@
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -9,9 +10,11 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import agents, auth, documents, extraction, generation, health
+from app.core import database
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging
+from app.services.agents import service as agent_service
 
 logger = logging.getLogger("app.request")
 
@@ -32,11 +35,24 @@ class RevalidatedStaticFiles(StaticFiles):
         return response
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Agent tasks run inside this process, so any still active now died with the old one.
+    try:
+        with database.SessionLocal() as db:
+            interrupted = agent_service.fail_interrupted_tasks(db)
+        if interrupted:
+            logger.warning("Marked interrupted agent tasks as failed", extra={"count": interrupted})
+    except Exception:
+        logger.exception("Could not recover interrupted agent tasks")
+    yield
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
 
-    app = FastAPI(title=settings.app_name, version="1.0.0")
+    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 
     if settings.cors_origins:
         app.add_middleware(
