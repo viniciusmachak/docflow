@@ -17,9 +17,10 @@ class Settings(BaseSettings):
     secret_key: str = Field(default="change-me", min_length=8)
     access_token_expire_minutes: int = 60
     allow_registration: bool = True
-    # Email of an existing non-admin account that visitors can enter with one click
-    # ("Continue as guest"). Empty disables the guest login.
-    demo_email: str = ""
+    # One-click "Continue as guest": each visitor gets a private temporary account that
+    # is deleted, with everything it uploaded or generated, after the session ends.
+    guest_login: bool = False
+    guest_session_hours: int = Field(default=24, ge=1)
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
@@ -28,6 +29,9 @@ class Settings(BaseSettings):
     # Max LLM calls per user in the last hour (0 = no limit). Admins are exempt.
     # Protects the OpenAI budget when a public demo login is shared.
     ai_calls_per_hour: int = 60
+    # Max LLM calls per hour for all guest accounts together (0 = no limit), so opening
+    # new guest sessions does not multiply the AI budget.
+    guest_ai_calls_per_hour: int = 60
 
     storage_dir: Path = Path("storage")
     templates_dir: Path = Path("templates")

@@ -122,7 +122,7 @@ ruff check .
 
 ### Sign in
 
-Create an account, sign in, or try the shared demo with **Continue as guest**. Switch between PT/EN and light/dark from the login card or the sidebar.
+Create an account, sign in, or try it with **Continue as guest**, which opens a private temporary account. Switch between PT/EN and light/dark from the login card or the sidebar.
 
 ![Login][screenshot-login]
 
@@ -174,8 +174,10 @@ All settings come from environment variables. See [`.env.example`](.env.example)
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | OpenAI credentials and model | — / `gpt-4o-mini` |
 | `DATABASE_URL` | SQLAlchemy URL | local PostgreSQL |
 | `ALLOW_REGISTRATION` | Allow public sign-up | `true` |
-| `DEMO_EMAIL` | Non-admin account for the one-click guest login (empty = off) | — |
+| `GUEST_LOGIN` | One-click guest login: each visitor gets a private temporary account | `false` |
+| `GUEST_SESSION_HOURS` | Guest session length; the account and its files are deleted 1 h after it ends | `24` |
 | `AI_CALLS_PER_HOUR` | LLM calls allowed per user per hour (`0` = no limit; admins are exempt) | `60` |
+| `GUEST_AI_CALLS_PER_HOUR` | LLM calls per hour shared by all guests together (`0` = no limit) | `60` |
 | `MAX_UPLOAD_MB` | Maximum upload size | `10` |
 | `AGENT_MAX_STEPS` | Maximum tool calls per agent run | `8` |
 

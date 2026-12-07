@@ -81,5 +81,22 @@ def test_zero_disables_limit_and_admins_are_exempt(
 def test_auth_config_reports_registration_and_guest_login(client, monkeypatch):
     assert client.get("/auth/config").json() == {"allow_registration": True, "demo_login": False}
     monkeypatch.setattr(get_settings(), "allow_registration", False)
-    monkeypatch.setattr(get_settings(), "demo_email", "demo@example.com")
+    monkeypatch.setattr(get_settings(), "guest_login", True)
     assert client.get("/auth/config").json() == {"allow_registration": False, "demo_login": True}
+
+
+def test_guests_share_one_ai_pool(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "guest_login", True)
+    monkeypatch.setattr(get_settings(), "guest_ai_calls_per_hour", 2)
+    for _ in range(2):
+        client.post("/auth/demo")
+    with SessionLocal() as db:
+        for guest in db.query(User).filter_by(role="guest"):
+            db.add(AIUsage(user_id=guest.id, operation="test", model="m"))
+        db.commit()
+
+    # A brand-new guest is still blocked: opening sessions does not reset the budget.
+    fresh = {"Authorization": f"Bearer {client.post('/auth/demo').json()['access_token']}"}
+    body = {"request": "anything", "document_ids": []}
+    response = client.post("/agents/execute", json=body, headers=fresh)
+    assert response.status_code == 429

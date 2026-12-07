@@ -17,14 +17,14 @@ def auth_config():
     settings = get_settings()
     return {
         "allow_registration": settings.allow_registration,
-        "demo_login": bool(settings.demo_email),
+        "demo_login": settings.guest_login,
     }
 
 
 @router.post("/demo", response_model=TokenResponse)
 def demo_login(db: DbSession):
-    """Sign in as the shared demo account (DEMO_EMAIL). 404 when guest access is off."""
-    return TokenResponse(access_token=auth_service.demo_login(db))
+    """Sign in as a new temporary guest (GUEST_LOGIN). 404 when guest access is off."""
+    return TokenResponse(access_token=auth_service.guest_login(db))
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

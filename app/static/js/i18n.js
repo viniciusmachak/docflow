@@ -19,7 +19,7 @@ const messages = {
       or: "ou",
       orAccount: "ou entre com sua conta",
       guest: "Entrar como visitante",
-      guestHint: "Conta de demonstração compartilhada, com dados fictícios.",
+      guestHint: "Conta temporária e privada, apagada ao fim da sessão.",
     },
     nav: {
       label: "Principal",
@@ -402,7 +402,7 @@ const messages = {
       or: "or",
       orAccount: "or sign in with your account",
       guest: "Continue as guest",
-      guestHint: "Shared demo account with sample data.",
+      guestHint: "Private temporary account, deleted when the session ends.",
     },
     nav: {
       label: "Main",

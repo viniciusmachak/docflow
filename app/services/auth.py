@@ -5,6 +5,7 @@ from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import User
 from app.repositories import users as user_repo
+from app.services import guests
 
 
 class AuthenticationError(AppError):
@@ -23,13 +24,11 @@ def register(db: Session, email: str, password: str) -> User:
     return user_repo.create(db, email, hash_password(password))
 
 
-def demo_login(db: Session) -> str:
-    """Token for the shared demo account, without a password. Never for an admin account."""
-    email = get_settings().demo_email
-    user = user_repo.get_by_email(db, email) if email else None
-    if user is None or not user.is_active or user.is_admin:
+def guest_login(db: Session) -> str:
+    """Token for a new private guest account. Visitors never share an account or data."""
+    if not get_settings().guest_login:
         raise NotFoundError("Guest access is not available", code="demo_disabled")
-    return create_access_token(str(user.id))
+    return guests.create_guest_session(db)
 
 
 def login(db: Session, email: str, password: str) -> str:

@@ -1,7 +1,12 @@
+import uuid
+from datetime import timedelta
+
+from app.core import storage
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.models import User
-from tests.conftest import register_and_login
+from app.models import AIUsage, Document, User
+from app.models.base import utcnow
+from tests.conftest import make_pdf, register_and_login
 
 
 def test_health(client):
@@ -51,32 +56,63 @@ def test_registration_can_be_disabled(client, monkeypatch):
     assert response.status_code == 403
 
 
-def test_demo_login_signs_in_as_demo_account(client, monkeypatch):
-    register_and_login(client, "demo@example.com")
-    monkeypatch.setattr(get_settings(), "demo_email", "demo@example.com")
-
+def guest_headers(client) -> dict:
     response = client.post("/auth/demo")
     assert response.status_code == 200
-    headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
-    assert client.get("/auth/me", headers=headers).json()["email"] == "demo@example.com"
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def test_demo_login_is_off_without_demo_email(client):
+def test_guest_login_is_off_by_default(client):
     response = client.post("/auth/demo")
     assert response.status_code == 404
     assert response.json()["code"] == "demo_disabled"
 
 
-def test_demo_login_refuses_missing_or_admin_account(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "demo_email", "missing@example.com")
-    assert client.post("/auth/demo").status_code == 404
+def test_each_guest_gets_a_private_account(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "guest_login", True)
+    first, second = guest_headers(client), guest_headers(client)
 
-    register_and_login(client, "boss@example.com")
+    me = client.get("/auth/me", headers=first).json()
+    assert me["role"] == "guest"
+    assert me["id"] != client.get("/auth/me", headers=second).json()["id"]
+
+    upload = client.post(
+        "/documents/upload",
+        files={"file": ("invoice.pdf", make_pdf("private"), "application/pdf")},
+        headers=first,
+    ).json()
+    assert client.get("/documents", headers=second).json() == []
+    assert client.get(f"/documents/{upload['id']}", headers=second).status_code == 404
+    assert client.delete(f"/documents/{upload['id']}", headers=second).status_code == 404
+    assert len(client.get("/documents", headers=first).json()) == 1
+
+
+def test_expired_guests_are_purged_with_their_files(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "guest_login", True)
+    old = guest_headers(client)
+    document = client.post(
+        "/documents/upload",
+        files={"file": ("invoice.pdf", make_pdf("old"), "application/pdf")},
+        headers=old,
+    ).json()
+    keep = register_and_login(client, "user@example.com")
     with SessionLocal() as db:
-        db.query(User).filter_by(email="boss@example.com").one().role = "admin"
+        guest = db.query(User).filter_by(role="guest").one()
+        guest.created_at = utcnow() - timedelta(hours=26)
+        db.add(AIUsage(user_id=guest.id, operation="test", model="m"))
+        path = storage.resolve_path(db.get(Document, uuid.UUID(document["id"])).storage_path)
         db.commit()
-    monkeypatch.setattr(get_settings(), "demo_email", "boss@example.com")
-    assert client.post("/auth/demo").status_code == 404
+    assert path.exists()
+
+    guest_headers(client)  # a new guest login sweeps expired ones
+
+    assert client.get("/auth/me", headers=old).status_code == 401
+    assert not path.exists()
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(role="guest").count() == 1
+        assert db.query(Document).count() == 0
+        assert db.query(AIUsage).one().user_id is None  # cost history is kept
+    assert client.get("/auth/me", headers=keep).status_code == 200
 
 
 def test_frontend_is_served(client):
